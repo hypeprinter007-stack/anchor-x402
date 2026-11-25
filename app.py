@@ -376,6 +376,33 @@ class _NetworkScopedFacilitator:
         return getattr(self._inner, name)
 
 
+class _PayAIFacilitator(_NetworkScopedFacilitator):
+    """Puts resource.{serviceName,tags,iconUrl} back on payloads sent to PayAI.
+
+    x402 2.9.0's ResourceInfo has no such fields, so parsing the buyer's payment
+    drops them before it is forwarded, and PayAI's catalog shows none for any of
+    our routes. Remove when x402 is upgraded past 2.11.0.
+    """
+
+    def _with_metadata(self, payload) -> dict:
+        body = payload.model_dump(by_alias=True, exclude_none=True)
+        resource = body.get("resource")
+        if isinstance(resource, dict):
+            from urllib.parse import urlparse
+            resource.update(_RESOURCE_METADATA.get(urlparse(resource.get("url", "")).path, {}))
+        return body
+
+    async def verify(self, payload, requirements):
+        return await self._inner._verify_http(
+            payload.x402_version, self._with_metadata(payload),
+            requirements.model_dump(by_alias=True, exclude_none=True))
+
+    async def settle(self, payload, requirements):
+        return await self._inner._settle_http(
+            payload.x402_version, self._with_metadata(payload),
+            requirements.model_dump(by_alias=True, exclude_none=True))
+
+
 # PayAI facilitator, scoped to Solana mainnet. Two reasons to route Solana here:
 # it is the rail with no volume to risk (2 paid calls in the last 30 days), and
 # PayAI indexes its own Bazaar catalog from the `bazaar` extension on payments it
@@ -383,7 +410,7 @@ class _NetworkScopedFacilitator:
 # Base stays on CDP for the builder code. Polygon/JPYC is in-process and PayAI
 # does not carry JPYC anyway.
 payai_facilitator = (
-    _NetworkScopedFacilitator(
+    _PayAIFacilitator(
         HTTPFacilitatorClient(FacilitatorConfig(url=PAYAI_FACILITATOR_URL)),
         networks=[SOLANA_MAINNET_CAIP2],
     )
