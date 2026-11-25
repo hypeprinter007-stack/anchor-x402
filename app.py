@@ -1344,6 +1344,16 @@ _RESOURCE_METADATA: dict[str, dict[str, Any]] = {
         "tags": ["rng", "vrf", "random", "gaming", "signed"],
         "iconUrl": _ICON_URL,
     },
+    "/v1/ledger/summary": {
+        "serviceName": "x402 Ledger Summary",
+        "tags": ["x402", "accounting", "spend", "wallet"],
+        "iconUrl": _ICON_URL,
+    },
+    "/v1/ledger/report": {
+        "serviceName": "x402 Ledger Report",
+        "tags": ["x402", "accounting", "report", "wallet"],
+        "iconUrl": _ICON_URL,
+    },
 }
 
 
