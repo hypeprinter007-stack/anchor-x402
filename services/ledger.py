@@ -133,7 +133,7 @@ def _get_logs(w3, frm: int, to: int, topics: list, attempt: int = 0) -> list:
         msg = str(e)
         if "429" in msg or "Too Many Requests" in msg or "timed out" in msg:
             if attempt >= 5:
-                raise LedgerError("rpc_unavailable", "Base RPC rate limit persisted through retries", status=502)
+                raise LedgerError("rpc_unavailable", "Base RPC rate limit persisted through retries", status=502) from e
             time.sleep(RETRY_BACKOFF_S * 2**attempt)
             return _get_logs(w3, frm, to, topics, attempt + 1)
         if to - frm < MIN_CHUNK_BLOCKS:
@@ -141,7 +141,7 @@ def _get_logs(w3, frm: int, to: int, topics: list, attempt: int = 0) -> list:
                 "rpc_unavailable",
                 f"Base RPC rejected a {to - frm}-block log query: {type(e).__name__}",
                 status=502,
-            )
+            ) from e
         mid = (frm + to) // 2
         return _get_logs(w3, frm, mid, topics) + _get_logs(w3, mid + 1, to, topics)
 
@@ -209,7 +209,7 @@ def scan(
     try:
         tip = w3.eth.get_block("latest")
     except Exception as e:  # noqa: BLE001
-        raise LedgerError("rpc_unavailable", f"Base RPC unreachable: {type(e).__name__}", status=502)
+        raise LedgerError("rpc_unavailable", f"Base RPC unreachable: {type(e).__name__}", status=502) from e
     if tip["timestamp"] != _ts_of(tip["number"]):
         raise LedgerError(
             "rpc_unavailable",

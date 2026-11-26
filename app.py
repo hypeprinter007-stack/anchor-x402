@@ -2409,6 +2409,9 @@ _LEDGER_SYNC_MAX_DAYS = 120  # longer sync scans risk the 29s API Gateway cap
 
 @app.exception_handler(ledger_svc.LedgerError)
 def _ledger_error_handler(request: Request, exc: ledger_svc.LedgerError) -> JSONResponse:
+    if exc.status >= 500:
+        # The response names only the error type; log the RPC failure behind it.
+        logging.getLogger("ledger").warning("ledger %s on %s", exc.status, request.url.path, exc_info=exc)
     return JSONResponse(status_code=exc.status, content=exc.body())
 
 
