@@ -63,8 +63,10 @@ SERVER_NAME = "anchor-x402"
 # Implementation.version is the *software* version, not the protocol version —
 # easy to conflate, and wrong in a way nothing would have complained about.
 # One MCP product across two transports: anchor-x402-mcp 0.2.x is stdio-only, and
-# adding Streamable HTTP is what makes this 0.3.0.
-SERVER_VERSION = "0.3.0"
+# adding Streamable HTTP is what made this 0.3.0. Clients compare it with the
+# registry entry (anchor-x402-mcp/server.json .version) to decide when to
+# refresh their tool copy, so the two move together — test_mcp.py checks it.
+SERVER_VERSION = "0.3.3"
 # Reverse-DNS id used by the official registry's server.json (one slash, per its
 # name pattern). Distinct from SERVER_NAME, which is the display identity.
 REGISTRY_NAME = "io.github.hypeprinter007-stack/anchor-x402"

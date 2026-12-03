@@ -148,7 +148,7 @@ curl -s https://api.anchor-x402.com/mcp \
 - [agentic.market](https://api.agentic.market/v1/services/search?q=api.anchor-x402.com) — 18サービス稼働中
 - [Agent Arena](https://agentarena.site/api/agent/8453/60138) — ERC-8004オンチェーン・エージェントレジストリ（Base、agentId 60138）。`a2aEndpoint`と`protocols.a2a`を保持し、A2Aカードを`/api/agent/8453/60138/a2a`にミラー。agentId 47261を置き換えたもので、47261は古い登録であり削除待ちです
 - [Virtuals ACP](https://app.virtuals.io) — GETリソース9件 ＋ investigateWallet Job
-- [公式MCPレジストリ](https://registry.modelcontextprotocol.io/v0/servers?search=anchor-x402) — バージョン0.3.0でstdioパッケージとStreamable HTTPエンドポイントの両方を掲載
+- [公式MCPレジストリ](https://registry.modelcontextprotocol.io/v0/servers?search=anchor-x402) — バージョン0.3.3でstdioパッケージとStreamable HTTPエンドポイントの両方を掲載
 - [Glama](https://glama.ai/mcp/servers/hypeprinter007-stack/anchor-x402-mcp)
 - [mcp.so](https://mcp.so/server/anchor-x402-mcp)
 - [npm](https://www.npmjs.com/package/anchor-x402-mcp)

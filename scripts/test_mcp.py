@@ -155,6 +155,17 @@ def main() -> None:
        (res.get("serverInfo") or {}).get("version") == mcp_svc.SERVER_VERSION
        and (res.get("serverInfo") or {}).get("version") != LEGACY,
        str((res.get("serverInfo") or {}).get("version")))
+    # The registry entry lives in the sibling anchor-x402-mcp repo; when it is
+    # checked out alongside, the live serverInfo must match it (it sat at 0.3.0
+    # while the registry moved to 0.3.2 — reported by Suncly, 2026-11).
+    _srv_json = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))), "anchor-x402-mcp", "server.json")
+    if os.path.exists(_srv_json):
+        with open(_srv_json) as f:
+            _reg_version = json.load(f)["version"]
+        ok("serverInfo.version matches the registry entry in server.json",
+           mcp_svc.SERVER_VERSION == _reg_version,
+           f"{mcp_svc.SERVER_VERSION} vs {_reg_version}")
     ok("initialize carries instructions for the model", bool(res.get("instructions")))
     ok("no resultType in a legacy result", "resultType" not in res)
     ok("no ttlMs/cacheScope in a legacy result",
