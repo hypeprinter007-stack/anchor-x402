@@ -1,0 +1,23 @@
+{
+  "protocol_version": "1.0",
+  "organization": {
+    "name": "anchor-x402",
+    "domain": "anchor-x402.com",
+    "logo_uri": "https://anchor-x402.com/logo.png"
+  },
+  "auth": {
+    "disabled": true
+  },
+  "apis": [
+    {
+      "type": "openapi",
+      "url": "https://api.anchor-x402.com/openapi.json",
+      "description": "18 pay-per-call services for AI agents: wallet screening, on-chain anchoring and attestation, Web3 data, x402 spend accounting, content analysis, verifiable randomness. No sign-in; each request is paid over x402 in USDC on Base, Solana or Arc, or JPYC on Polygon."
+    },
+    {
+      "type": "mcp",
+      "url": "https://api.anchor-x402.com/mcp",
+      "description": "The same 18 services as MCP tools over Streamable HTTP. No sign-in; each tool call is paid over x402."
+    }
+  ]
+}
