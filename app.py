@@ -203,6 +203,10 @@ async def _access_log(request, call_next):
     return response
 
 
+# Routes that create a job before settlement and refund it if it FAILS.
+_REFUNDABLE_JOB_PATHS = ("/v1/investigate", "/v1/ledger/report")
+
+
 def _record_paid_call(request, response) -> None:
     """One PAID_CALL line per settled payment.
 
@@ -220,6 +224,13 @@ def _record_paid_call(request, response) -> None:
     # every MCP-routed payment, in the same ledger /v1/ledger/* reports from.
     if request.url.path in _MCP_ENDPOINT_PATHS:
         pay_header = None
+    if pay_header and response.status_code < 400 and request.url.path in _REFUNDABLE_JOB_PATHS:
+        # Not best-effort-silent: a missed mark only withholds an automatic
+        # refund (the job stays queued), but it should show up in the logs.
+        try:
+            payment_claim.mark_settled(pay_header)
+        except Exception:
+            logging.getLogger("refund").exception("mark_settled failed path=%s", request.url.path)
     if pay_header and response.status_code < 400:
         try:
             from services import refund as refund_svc
@@ -1576,10 +1587,24 @@ def _internal_auth_matches(request) -> bool:
     return hmac.compare_digest(provided.encode(), _INTERNAL_AUTH.encode())
 
 
+# Paid routes taken offline. /v1/ledger/report: paused 2026-12-13. Base's 200ms
+# blocks (from 2026-11-05) failed every job, and each failure was refunded,
+# including jobs whose payment never settled. Its job-status poll
+# (/v1/ledger/report/{id}) stays up.
+_PAUSED_PATHS = {"/v1/ledger/report"}
+
+
 @app.middleware("http")
 async def x402_mw(request, call_next):
     if _internal_auth_matches(request):
         return await call_next(request)
+    if request.url.path in _PAUSED_PATHS:
+        # Refused before the 402 challenge, so nobody can pay for it.
+        return JSONResponse(status_code=503, content={
+            "error": "temporarily_unavailable",
+            "detail": "This route is paused for maintenance. No payment was taken.",
+            "retry_hint": {"retryable": False},
+        })
     routes = {**x402_routes, **_SEPOLIA_TRIAL_ROUTES} if _sepolia_trial_open() else x402_routes
     paid_route = f"{request.method} {request.url.path}" in routes
     pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
@@ -2290,6 +2315,9 @@ def investigate_dispatch(req: InvestigateRequest, request: Request) -> Investiga
             item["buyer_wallet"] = buyer_wallet
         if buyer_network:
             item["buyer_network"] = buyer_network
+        pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
+        if pay_header:
+            item["payment_key"] = payment_claim.claim_key(pay_header)
         _ddb.put_item(
             Item=item,
             ConditionExpression="attribute_not_exists(job_id)",
@@ -2464,6 +2492,9 @@ def ledger_report_dispatch(req: LedgerReportRequest, request: Request) -> Ledger
         item["buyer_wallet"] = buyer_wallet
     if buyer_network:
         item["buyer_network"] = buyer_network
+    pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
+    if pay_header:
+        item["payment_key"] = payment_claim.claim_key(pay_header)
     try:
         _ddb.put_item(Item=item, ConditionExpression="attribute_not_exists(job_id)")
     except Exception as e:  # noqa: BLE001

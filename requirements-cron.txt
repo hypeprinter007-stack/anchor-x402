@@ -6,3 +6,4 @@
 # boto3 / botocore: provided by the Lambda Python 3.12 runtime; not pinned here.
 web3>=7.16,<8
 eth-account>=0.13
+cryptography==48.0.0  # services/a2a.py (settled-payment marks for the refund gate)

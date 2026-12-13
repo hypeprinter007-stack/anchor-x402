@@ -15,10 +15,11 @@ Identification heuristic, in priority order:
      ERC-8021 builder-code suffix that breaks strict ABI decoding.
   c. Everything else -> excluded unless include_unfiltered.
 
-Base block timestamps are exactly GENESIS_TS + 2n (verified zero drift
-across blocks 0..48.6M), so date->block mapping and per-transfer
-timestamps are pure arithmetic — no extra RPC. The invariant is
-re-checked against the chain tip on every scan.
+Base block timestamps are pure arithmetic, so date->block mapping and
+per-transfer timestamps need no extra RPC: GENESIS_TS + 2n through block
+53,556,127, then five 200ms blocks per second from 2026-11-05 18:00 UTC,
+with the integer timestamp floored (verified at the switch and at block
+69.9M). The invariant is re-checked against the chain tip on every scan.
 """
 
 from __future__ import annotations
@@ -40,6 +41,11 @@ log = logging.getLogger("ledger")
 SPEC_VERSION = "1.0"
 GENESIS_TS = 1686789347  # Base mainnet block 0
 BLOCK_TIME = 2
+# Last 2s block. After it Base produces 5 blocks/s (200ms), and block n's
+# integer timestamp is FAST_TS + (n - FAST_FROM_BLOCK) // 5.
+FAST_FROM_BLOCK = 53_556_127
+FAST_TS = GENESIS_TS + BLOCK_TIME * FAST_FROM_BLOCK  # 2026-11-05T18:00:01Z
+FAST_BLOCKS_PER_S = 5
 USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 # EIP-3009 on FiatTokenV2_2 (impl 0x2ce6...d779): transferWithAuthorization
@@ -108,11 +114,18 @@ def _w3():
 
 
 def _ts_of(block: int) -> int:
-    return GENESIS_TS + BLOCK_TIME * block
+    if block <= FAST_FROM_BLOCK:
+        return GENESIS_TS + BLOCK_TIME * block
+    return FAST_TS + (block - FAST_FROM_BLOCK) // FAST_BLOCKS_PER_S
 
 
 def _block_at(ts: int, latest: int) -> int:
-    return max(0, min(latest, (ts - GENESIS_TS) // BLOCK_TIME))
+    """Latest block whose timestamp is <= ts."""
+    if ts < FAST_TS:
+        block = (ts - GENESIS_TS) // BLOCK_TIME
+    else:
+        block = FAST_FROM_BLOCK + (ts - FAST_TS) * FAST_BLOCKS_PER_S + FAST_BLOCKS_PER_S - 1
+    return max(0, min(latest, block))
 
 
 def _iso(ts: int) -> str:

@@ -105,6 +105,21 @@ def claim_expiry(header: str, now: int) -> int:
     return max(floor, valid_before + CLOCK_SKEW_S)
 
 
+SETTLED_TTL_S = 400 * 24 * 3600  # matches the jobs table's JOB_RETENTION_S
+
+
+def mark_settled(header: str) -> None:
+    """Record that this authorization settled. Job routes create their job before
+    settlement, and a payment that then fails to settle (an underfunded burst of
+    fresh authorizations) still leaves a job behind; the refund path refunds only
+    jobs whose payment carries this mark (2026-12-13: ~47 unpaid jobs refunded)."""
+    a2a._put("settled:" + claim_key(header), int(time.time()) + SETTLED_TTL_S, {"settled": True})
+
+
+def was_settled(key: str) -> bool:
+    return a2a._get("settled:" + key) is not None
+
+
 def claim(header: str) -> bool:
     """True if this authorization has not been presented before.
 

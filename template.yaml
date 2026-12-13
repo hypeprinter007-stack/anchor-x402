@@ -317,6 +317,9 @@ Resources:
           BASE_RPC_URL: !Ref BaseRpcUrl
           ANCHOR_SECRET_ARN: !Ref AnchorRuntimeSecret
           INVESTIGATOR_JOBS_TABLE: "risk-investigator-jobs"
+          # Settled-payment marks (services/payment_claim.py): a job is refunded
+          # only if its payment actually settled.
+          A2A_STATE_TABLE: !Ref A2AStateTable
       Events:
         DailyRefundSweep:
           Type: Schedule
@@ -335,6 +338,10 @@ Resources:
                 - dynamodb:GetItem
                 - dynamodb:UpdateItem
               Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/risk-investigator-jobs"
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt A2AStateTable.Arn
 
   # Daily heartbeat that pays for the 8 endpoints with no other organic
   # outside-buyer traffic (attest, parse/datetime, roll, roast, oracle, tldr,

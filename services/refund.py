@@ -168,6 +168,28 @@ def refund_failed_job(job_id: str) -> dict[str, Any]:
     if item.get("refund_tx"):
         return {"skipped": "already refunded", "refund_tx": item["refund_tx"]}
 
+    # Refund only what was paid. A job exists once the route runs, which is
+    # before settlement, so a failed settlement still leaves a FAILED job with a
+    # buyer_wallet. Without this check, bursts of fresh authorizations from an
+    # underfunded wallet (one settles, the rest revert) were each refunded
+    # $0.35: ~47 unpaid refunds drained the treasury 2026-12-11..13.
+    from services import payment_claim
+    payment_key = item.get("payment_key")
+    if not payment_key:
+        # Jobs from before settlement tracking: no way to tell paid from unpaid
+        # here, so a human reconciles them against on-chain receipts.
+        table.update_item(
+            Key={"job_id": job_id},
+            UpdateExpression="SET refund_pending = :p",
+            ExpressionAttributeValues={":p": "unverified_payment"},
+        )
+        return {"skipped": "no payment_key; payment unverifiable", "job_id": job_id,
+                "refund_pending": "unverified_payment"}
+    if not payment_claim.was_settled(payment_key):
+        # Unpaid, or the settled mark has not landed yet (a fast failure polled
+        # right after dispatch). Not flagged, so a later poll or the cron retries.
+        return {"skipped": "payment not settled", "job_id": job_id}
+
     buyer_wallet = item.get("buyer_wallet")
     buyer_network = item.get("buyer_network")
     # Network is checked before the wallet, deliberately. A non-Base payment must
@@ -213,6 +235,22 @@ def refund_failed_job(job_id: str) -> dict[str, Any]:
         log.exception("refund screen failed (fail-open, proceeding) job=%s", job_id)
 
     amount_atomic = int(item.get("price_atomic") or REFUND_AMOUNT_ATOMIC)
+    # Claim the send first: concurrent polls (or a poll racing the cron) each
+    # passed the refund_tx check above and could each send. A crash after the
+    # claim leaves refund_sending set with no refund_tx: reconcile by hand
+    # rather than risk a second payout.
+    from botocore.exceptions import ClientError
+    try:
+        table.update_item(
+            Key={"job_id": job_id},
+            UpdateExpression="SET refund_sending = :ts",
+            ConditionExpression="attribute_not_exists(refund_sending) AND attribute_not_exists(refund_tx)",
+            ExpressionAttributeValues={":ts": int(time.time())},
+        )
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+            return {"skipped": "refund already in progress", "job_id": job_id}
+        raise
     tx_hash = _send_usdc(buyer_wallet, amount_atomic)
     log.info("refunded job=%s amount=%d to=%s tx=%s", job_id, amount_atomic, buyer_wallet, tx_hash)
 

@@ -85,7 +85,9 @@ def build_evm_payload(sender="0x000000000000000000000000000000000000bEEF"):
 class FakeTable:
     """Minimal DDB stand-in: records the update the refund path performs."""
 
-    def __init__(self, item):
+    def __init__(self, item, payment_key="pk:settled"):
+        if item is not None and payment_key is not None:
+            item.setdefault("payment_key", payment_key)
         self.item = item
         self.updates = []
 
@@ -93,6 +95,12 @@ class FakeTable:
         return {"Item": self.item} if self.item else {}
 
     def update_item(self, **kw):
+        # Honour the one conditional write the refund path makes (the send claim).
+        if "refund_sending" in kw.get("UpdateExpression", ""):
+            if "refund_sending" in self.item or "refund_tx" in self.item:
+                from botocore.exceptions import ClientError
+                raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+            self.item["refund_sending"] = 1
         self.updates.append(kw)
         return {}
 
@@ -163,6 +171,9 @@ def main() -> None:
        str(refund_svc._svm_payer_from_tx(one_signer_b64)))
     ok("...and specifically does not hand back the non-signer at index 1",
        refund_svc._svm_payer_from_tx(one_signer_b64) != str(bystander.pubkey()))
+
+    from services import payment_claim
+    payment_claim.was_settled = lambda key: key == "pk:settled"
 
     print("\nrefund routing on a FAILED job")
     # Solana, payer unknown (the pre-fix production state): must be queued for a
@@ -238,6 +249,32 @@ def main() -> None:
     refund_svc.screen_svc.screen = lambda w: {"recommendation": "review", "sanctions_match": False}
     res = try_refund("s3")
     ok("a 'review' verdict does NOT strand the refund", res.get("refund_tx") == "0xrefundtx" and len(sent) == 1, str(res))
+
+    print("\nrefund only what settled (2026-12-13 drain)")
+    refund_svc.screen_svc.screen = lambda w: {"recommendation": "allow", "sanctions_match": False}
+    # A job whose payment never settled: an underfunded burst leaves one per request.
+    sent.clear()
+    t = FakeTable({"job_id": "u1", "status": "FAILED", "buyer_network": BASE,
+                   "buyer_wallet": BUYER, "price_atomic": 350_000}, payment_key="pk:unpaid")
+    refund_svc._ddb_table = lambda: t
+    res = try_refund("u1")
+    ok("unsettled payment -> no USDC sent", not sent and res.get("skipped") == "payment not settled", str(res))
+    ok("...and not flagged, so a late settle mark can still be refunded", not t.updates, str(t.updates))
+
+    # A job from before settlement tracking: paid or not is unknowable here.
+    sent.clear()
+    t = FakeTable({"job_id": "u2", "status": "FAILED", "buyer_network": BASE,
+                   "buyer_wallet": BUYER, "price_atomic": 350_000}, payment_key=None)
+    refund_svc._ddb_table = lambda: t
+    res = try_refund("u2")
+    ok("no payment_key -> no USDC sent, flagged for a human",
+       not sent and res.get("refund_pending") == "unverified_payment", str(res))
+
+    # Two refund attempts on one job (concurrent polls, or a poll racing the cron).
+    sent.clear(); t = base_job("c1")
+    first, second = try_refund("c1"), try_refund("c1")
+    ok("a second attempt on the same job sends nothing",
+       len(sent) == 1 and second.get("skipped") == "refund already in progress", f"{first} {second}")
 
     # screen error -> fail-open (recipient is a proven prior payer; a hiccup mustn't hold funds)
     sent.clear(); t = base_job("s4")
