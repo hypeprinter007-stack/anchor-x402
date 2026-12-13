@@ -56,15 +56,22 @@ MAX_LOGS = 25_000          # spec hard cap per request
 MAX_TX_INSPECTIONS = 5_000  # calldata lookups for registry-unmatched transfers
 # mainnet.base.org caps eth_getLogs at 10k blocks (413 above that) and serves
 # a 10k chunk in ~0.4s, but rate-limits sustained concurrency (429s at 20).
+# The CDP RPC (prod) allows 100k, but only recent blocks answer that fast:
+# pre-fork 100k ranges time out, 10k take 1-2.5s. Measured 2026-12-13.
+# So chunks are 10k blocks before the 200ms switch (~5.5h) and, on CDP,
+# 100k after it (also ~5.5h).
 CHUNK_BLOCKS = 10_000
 MIN_CHUNK_BLOCKS = 1_000
 SCAN_WORKERS = 10
 RETRY_BACKOFF_S = 0.5  # doubled per attempt, 5 attempts
 INSPECT_WORKERS = 10
-MAX_RANGE_DAYS = 366
+# CDP rate-limits at ~12 chunks/s; a 90-day two-way scan is ~780 chunks and
+# fits the 300s report Lambda, a year (~3,150) does not.
+MAX_RANGE_DAYS = 90
 DAILY_CAP = 90  # beyond this many days, roll daily series up to weeks
 
 BASE_RPC_URL = os.getenv("BASE_RPC_URL", "https://mainnet.base.org")
+FAST_CHUNK_BLOCKS = 100_000 if "coinbase.com" in BASE_RPC_URL else CHUNK_BLOCKS
 
 _REGISTRY_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "x402_registry.json")
 
@@ -144,7 +151,8 @@ def _get_logs(w3, frm: int, to: int, topics: list, attempt: int = 0) -> list:
         })
     except Exception as e:  # noqa: BLE001
         msg = str(e)
-        if "429" in msg or "Too Many Requests" in msg or "timed out" in msg:
+        # CDP reports its rate limit as JSON-RPC -32002 "rate limited", not a 429.
+        if any(m in msg for m in ("429", "Too Many Requests", "timed out", "rate limited", "-32002")):
             if attempt >= 5:
                 raise LedgerError("rpc_unavailable", "Base RPC rate limit persisted through retries", status=502) from e
             time.sleep(RETRY_BACKOFF_S * 2**attempt)
@@ -245,8 +253,12 @@ def scan(
     for d in directions:
         b = from_block
         while b <= to_block:
-            chunks.append((b, min(b + CHUNK_BLOCKS - 1, to_block), d))
-            b += CHUNK_BLOCKS
+            size = CHUNK_BLOCKS if b <= FAST_FROM_BLOCK else FAST_CHUNK_BLOCKS
+            end = min(b + size - 1, to_block)
+            if b <= FAST_FROM_BLOCK < end:
+                end = FAST_FROM_BLOCK  # don't let a 2s-era chunk run into fast blocks
+            chunks.append((b, end, d))
+            b = end + 1
 
     def fetch(chunk: tuple[int, int, str]) -> tuple[str, list]:
         frm, to, d = chunk

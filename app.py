@@ -1587,11 +1587,11 @@ def _internal_auth_matches(request) -> bool:
     return hmac.compare_digest(provided.encode(), _INTERNAL_AUTH.encode())
 
 
-# Paid routes taken offline. /v1/ledger/report: paused 2026-12-13. Base's 200ms
-# blocks (from 2026-11-05) failed every job, and each failure was refunded,
-# including jobs whose payment never settled. Its job-status poll
-# (/v1/ledger/report/{id}) stays up.
-_PAUSED_PATHS = {"/v1/ledger/report"}
+# Paid routes taken offline: refused with a 503 before the 402 challenge, so
+# nobody can pay for them. A paused route's sub-paths (e.g. a job-status poll)
+# stay up. Used 2026-12-13 for /v1/ledger/report while the 200ms-block fix
+# landed.
+_PAUSED_PATHS: set[str] = set()
 
 
 @app.middleware("http")
@@ -2432,7 +2432,7 @@ from models import (
 )
 from services import ledger as ledger_svc
 
-_LEDGER_SYNC_MAX_DAYS = 120  # longer sync scans risk the 29s API Gateway cap
+_LEDGER_SYNC_MAX_DAYS = 31  # longer sync scans risk the 29s API Gateway cap (200ms blocks: 5x the logs per day)
 
 
 @app.exception_handler(ledger_svc.LedgerError)

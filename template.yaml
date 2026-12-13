@@ -133,7 +133,7 @@ Resources:
       CodeUri: ./
       Handler: app.handler
       # 300s (not the 60s global): /v1/ledger/report jobs run in this same
-      # function via async self-invoke and scan up to 366 days of Base logs.
+      # function via async self-invoke and scan up to 90 days of Base logs.
       # Interactive API traffic is still capped at 29s by API Gateway.
       Timeout: 300
       Environment:
