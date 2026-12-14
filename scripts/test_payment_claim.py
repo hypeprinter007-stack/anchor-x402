@@ -169,6 +169,29 @@ with contextlib.redirect_stdout(out):
     r = c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": header("0x77")})
 ok("failed settlement → no PAID_CALL", r.status_code == 402 and "PAID_CALL " not in out.getvalue())
 
+# ledger report: the job is dispatched only once its payment has settled
+class _Fake:
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        return lambda **kw: self.calls.append((name, kw)) or {}
+
+
+_real_lambda, _real_ddb = app._lambda, app._ddb
+app._lambda, app._ddb = _Fake(), _Fake()
+body = {"wallet": "0x" + "ab" * 20}
+for label, mw, want in (("settled payment → job dispatched once", fake_payment_middleware, 1),
+                        ("failed settlement → job never dispatched", settle_fails, 0)):
+    a2a._local_store.clear()
+    app._lambda.calls.clear()
+    app.payment_middleware = mw
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = c.post("/v1/ledger/report", json=body, headers={"PAYMENT-SIGNATURE": header(f"0x5{want}")})
+    invokes = [kw for name, kw in app._lambda.calls if name == "invoke"]
+    ok(label, len(invokes) == want and r.status_code == (200 if want else 402), f"{r.status_code} {len(invokes)}")
+app._lambda, app._ddb = _real_lambda, _real_ddb
+
 # free routes are untouched by a stray payment header
 app.payment_middleware = real
 a2a._local_store.clear()

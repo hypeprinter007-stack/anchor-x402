@@ -1594,10 +1594,46 @@ def _internal_auth_matches(request) -> bool:
 _PAUSED_PATHS: set[str] = set()
 
 
+def _dispatch_ledger_job(payload: dict) -> None:
+    """Start a /v1/ledger/report job (self-invoke, see handler()). Runs after
+    settlement, so the buyer has paid: retry transient invoke failures, then
+    mark the job FAILED, which refunds it."""
+    last_err: Exception | None = None
+    for delay in (0.5, 1.0, 2.0, 4.0, 8.0):
+        try:
+            _lambda.invoke(
+                FunctionName=os.environ.get("AWS_LAMBDA_FUNCTION_NAME", ""),
+                InvocationType="Event",
+                Payload=json.dumps(payload).encode(),
+            )
+            return
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            time.sleep(delay)
+    logging.getLogger("ledger").error("ledger report dispatch exhausted retries job=%s", payload["job_id"])
+    try:
+        _ddb.update_item(
+            Key={"job_id": payload["job_id"]},
+            UpdateExpression="SET #s = :s, error_msg = :e",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":s": "FAILED", ":e": f"dispatch failed: {type(last_err).__name__}"},
+        )
+    except Exception:
+        logging.getLogger("ledger").exception("could not mark job FAILED job=%s", payload["job_id"])
+
+
+async def _dispatch_ledger_if_pending(request, response) -> None:
+    payload = getattr(request.state, "ledger_dispatch", None)
+    if payload and response.status_code < 400:
+        await run_in_threadpool(_dispatch_ledger_job, payload)
+
+
 @app.middleware("http")
 async def x402_mw(request, call_next):
     if _internal_auth_matches(request):
-        return await call_next(request)
+        response = await call_next(request)
+        await _dispatch_ledger_if_pending(request, response)
+        return response
     if request.url.path in _PAUSED_PATHS:
         # Refused before the 402 challenge, so nobody can pay for it.
         return JSONResponse(status_code=503, content={
@@ -1666,7 +1702,9 @@ async def x402_mw(request, call_next):
         response = _inject_402_challenge_body(response)
         _log_402(request, "payment_rejected" if pay_header else "challenge")
     elif paid_route:
+        # Marks the payment settled first, so a job that then fails is refundable.
         _record_paid_call(request, response)
+        await _dispatch_ledger_if_pending(request, response)
     return response
 
 
@@ -2501,7 +2539,12 @@ def ledger_report_dispatch(req: LedgerReportRequest, request: Request) -> Ledger
         logging.getLogger("ledger").exception("DDB write failed")
         raise HTTPException(status_code=502, detail=f"job init failed: {type(e).__name__}")
 
-    payload = {
+    # Not dispatched here: the route runs before settlement, and an underfunded
+    # burst of fresh authorizations verifies but never settles (2026-12-13:
+    # 540 jobs ran for 25 settlements, and their scans rate-limited CDP for
+    # every buyer). x402_mw dispatches once the payment has settled; a job
+    # whose payment never settles stays DISPATCHING and expires with the table TTL.
+    request.state.ledger_dispatch = {
         "ledger_job": True,
         "job_id": job_id,
         "params": {
@@ -2517,33 +2560,6 @@ def ledger_report_dispatch(req: LedgerReportRequest, request: Request) -> Ledger
             "prepared_for": req.prepared_for,
         },
     }
-    # Same deliver-or-die contract as /v1/investigate: payment settled, so
-    # retry transient invoke failures before marking FAILED (which refunds).
-    last_err: Exception | None = None
-    for attempt, delay in enumerate([0.5, 1.0, 2.0, 4.0, 8.0]):
-        try:
-            _lambda.invoke(
-                FunctionName=os.environ.get("AWS_LAMBDA_FUNCTION_NAME", ""),
-                InvocationType="Event",
-                Payload=json.dumps(payload).encode(),
-            )
-            last_err = None
-            break
-        except Exception as e:  # noqa: BLE001
-            last_err = e
-            time.sleep(delay)
-    if last_err is not None:
-        logging.getLogger("ledger").exception("ledger report dispatch exhausted retries")
-        try:
-            _ddb.update_item(
-                Key={"job_id": job_id},
-                UpdateExpression="SET #s = :s, error_msg = :e",
-                ExpressionAttributeNames={"#s": "status"},
-                ExpressionAttributeValues={":s": "FAILED", ":e": f"dispatch failed: {type(last_err).__name__}"},
-            )
-        except Exception:
-            pass
-        raise HTTPException(status_code=502, detail=f"dispatch failed: {type(last_err).__name__}")
 
     return LedgerReportAccepted(
         job_id=job_id,
