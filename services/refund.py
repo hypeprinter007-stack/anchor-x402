@@ -169,18 +169,26 @@ def _payment_landed(payment_key: str, created_at: int, min_atomic: int, treasury
     used without moving any money. So find the AuthorizationUsed event (emitted
     only by a transfer) near the job's creation and check that tx's Transfer.
     """
-    from services import ledger
+    from web3 import Web3
 
     parts = payment_key.split(":")
     if len(parts) != 5 or parts[:3] != ["pay", "eip155", "8453"] or not created_at:
         return False
     authorizer, nonce = parts[3].lower(), parts[4].lower()
     pad = lambda a: "0x" + a.removeprefix("0x").rjust(64, "0")  # noqa: E731
-    w3 = ledger._w3()
-    latest = w3.eth.block_number
-    frm = ledger._block_at(created_at - SETTLE_WINDOW_S[0], latest)
-    to = ledger._block_at(created_at + SETTLE_WINDOW_S[1], latest)
-    for used in ledger._get_logs(w3, frm, to, [_AUTHORIZATION_USED, pad(authorizer), pad(nonce)]):
+    w3 = Web3(Web3.HTTPProvider(BASE_RPC_URL, request_kwargs={"timeout": 25}))
+    head = w3.eth.get_block("latest")
+    # Base makes 5 blocks/s (200ms) since 2026-11-05; older jobs are past any
+    # refund window anyway. Anchor on the latest block's own timestamp.
+    def block_at(ts: int) -> int:
+        return max(0, min(head["number"], head["number"] - (head["timestamp"] - ts) * 5))
+    used_logs = w3.eth.get_logs({
+        "address": Web3.to_checksum_address(USDC_BASE),
+        "fromBlock": block_at(created_at - SETTLE_WINDOW_S[0]),
+        "toBlock": block_at(created_at + SETTLE_WINDOW_S[1]),
+        "topics": [_AUTHORIZATION_USED, pad(authorizer), pad(nonce)],
+    })
+    for used in used_logs:
         receipt = w3.eth.get_transaction_receipt(used["transactionHash"])
         if receipt["status"] != 1:
             continue
