@@ -156,21 +156,52 @@ def _send_usdc(to_address: str, amount_atomic: int) -> str:
     return "0x" + tx_hash.hex()
 
 
-def _authorization_used(payment_key: str) -> bool:
-    """True if the EIP-3009 authorization behind a Base payment key
-    (pay:eip155:8453:<from>:<nonce>) was consumed on-chain, i.e. the USDC moved."""
-    from web3 import Web3
+_AUTHORIZATION_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"
+_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+SETTLE_WINDOW_S = (120, 900)  # settlement lands within the request; generous margin
+
+
+def _payment_landed(payment_key: str, created_at: int, min_atomic: int, treasury: str) -> bool:
+    """True if the Base payment behind payment_key (pay:eip155:8453:<from>:<nonce>)
+    actually moved at least min_atomic USDC from the payer to the treasury.
+
+    authorizationState() alone is not enough: cancelAuthorization() marks a nonce
+    used without moving any money. So find the AuthorizationUsed event (emitted
+    only by a transfer) near the job's creation and check that tx's Transfer.
+    """
+    from services import ledger
 
     parts = payment_key.split(":")
-    if len(parts) != 5 or parts[:3] != ["pay", "eip155", "8453"]:
+    if len(parts) != 5 or parts[:3] != ["pay", "eip155", "8453"] or not created_at:
         return False
-    authorizer, nonce = parts[3], parts[4]
-    data = ("0xe94a0102"  # authorizationState(address,bytes32)
-            + authorizer.removeprefix("0x").rjust(64, "0")
-            + nonce.removeprefix("0x").rjust(64, "0"))
-    w3 = Web3(Web3.HTTPProvider(BASE_RPC_URL))
-    result = w3.eth.call({"to": Web3.to_checksum_address(USDC_BASE), "data": data})
-    return int.from_bytes(result, "big") != 0
+    authorizer, nonce = parts[3].lower(), parts[4].lower()
+    pad = lambda a: "0x" + a.removeprefix("0x").rjust(64, "0")  # noqa: E731
+    w3 = ledger._w3()
+    latest = w3.eth.block_number
+    frm = ledger._block_at(created_at - SETTLE_WINDOW_S[0], latest)
+    to = ledger._block_at(created_at + SETTLE_WINDOW_S[1], latest)
+    for used in ledger._get_logs(w3, frm, to, [_AUTHORIZATION_USED, pad(authorizer), pad(nonce)]):
+        receipt = w3.eth.get_transaction_receipt(used["transactionHash"])
+        if receipt["status"] != 1:
+            continue
+        for lg in receipt["logs"]:
+            t = [x.hex() if isinstance(x, bytes) else str(x) for x in lg["topics"]]
+            t = ["0x" + x.removeprefix("0x") for x in t]
+            if (lg["address"].lower() == USDC_BASE.lower() and len(t) == 3
+                    and t[0].lower() == _TRANSFER
+                    and t[1].lower() == pad(authorizer)
+                    and t[2].lower() == pad(treasury.lower())
+                    and int.from_bytes(bytes(lg["data"]), "big") >= min_atomic):
+                return True
+    return False
+
+
+def _treasury_address() -> str:
+    from eth_account import Account
+    key = secrets.get("treasury_evm_key", env_fallback="TREASURY_PRIVATE_KEY")
+    if not key:
+        raise RuntimeError("TREASURY_PRIVATE_KEY not set")
+    return Account.from_key(key).address
 
 
 def refund_failed_job(job_id: str) -> dict[str, Any]:
@@ -232,7 +263,9 @@ def refund_failed_job(job_id: str) -> dict[str, Any]:
     # out for marked jobs whose authorization never landed on-chain. The USDC
     # contract is the source of truth, so ask it before paying anything back.
     try:
-        used = _authorization_used(payment_key)
+        used = _payment_landed(payment_key, int(item.get("created_at") or 0),
+                               int(item.get("price_atomic") or REFUND_AMOUNT_ATOMIC),
+                               _treasury_address())
     except Exception:
         log.exception("refund on-chain payment check failed job=%s", job_id)
         return {"skipped": "on-chain payment check unavailable", "job_id": job_id}

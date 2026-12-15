@@ -175,7 +175,8 @@ def main() -> None:
     from services import payment_claim
     payment_claim.was_settled = lambda key: key in ("pk:settled", "pk:marked_not_onchain")
     # On-chain truth (USDC authorizationState), stubbed: only pk:settled moved money.
-    refund_svc._authorization_used = lambda key: key == "pk:settled"
+    refund_svc._payment_landed = lambda key, *a: key == "pk:settled"
+    refund_svc._treasury_address = lambda: "0x" + "77" * 20
 
     print("\nrefund routing on a FAILED job")
     # Solana, payer unknown (the pre-fix production state): must be queued for a
@@ -274,14 +275,14 @@ def main() -> None:
     ok("...and flagged not_settled_onchain", any(u["ExpressionAttributeValues"].get(":p") == "not_settled_onchain" for u in t.updates), str(t.updates))
     # RPC down: refuse rather than guess.
     sent.clear()
-    saved = refund_svc._authorization_used
-    refund_svc._authorization_used = lambda key: (_ for _ in ()).throw(RuntimeError("rpc down"))
+    saved = refund_svc._payment_landed
+    refund_svc._payment_landed = lambda key, *a: (_ for _ in ()).throw(RuntimeError("rpc down"))
     t = FakeTable({"job_id": "m2", "status": "FAILED", "buyer_network": BASE,
                    "buyer_wallet": BUYER, "price_atomic": 350_000}, payment_key="pk:settled")
     refund_svc._ddb_table = lambda: t
     res = try_refund("m2")
     ok("on-chain check error -> no USDC sent", not sent and res.get("skipped") == "on-chain payment check unavailable", str(res))
-    refund_svc._authorization_used = saved
+    refund_svc._payment_landed = saved
 
     # A job from before settlement tracking: paid or not is unknowable here.
     sent.clear()
