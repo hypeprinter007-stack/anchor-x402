@@ -29,6 +29,15 @@ USDC_DECIMALS = 6
 # refund their own amount instead.
 REFUND_AMOUNT_ATOMIC = 1_770_000
 
+# Payers refused at the payment gate and never refunded. 0x19a0… drained the
+# treasury twice through the refund path (2026-12-11..15); the other two swapped
+# funds with it and bought the same reports. Lowercase.
+BLOCKED_PAYERS = frozenset({
+    "0x19a0cac832c96caf290a254113961ae40a62d63d",
+    "0xf8183f6ab0bd4b720b7c0b5545ea1c58373812cc",
+    "0xa41ff0f2af857f7bac6a7b9a9ec2336346d9c879",
+})
+
 _ERC20_TRANSFER_ABI = [
     {
         "constant": False,
@@ -266,8 +275,10 @@ def refund_failed_job(job_id: str) -> dict[str, Any]:
                 "buyer_wallet": buyer_wallet, "job_id": job_id}
     if not buyer_wallet:
         return {"skipped": "no buyer_wallet captured", "job_id": job_id}
+    if buyer_wallet.lower() in BLOCKED_PAYERS:
+        return {"skipped": "payer blocked", "job_id": job_id}
 
-    # The settled mark is not proof of payment: on 2026-12-15, 52 refunds went
+    # The settled mark is not proof of payment: on 2026-12-15, 50 refunds went
     # out for marked jobs whose authorization never landed on-chain. The USDC
     # contract is the source of truth, so ask it before paying anything back.
     try:

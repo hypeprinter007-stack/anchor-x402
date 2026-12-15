@@ -193,6 +193,37 @@ for label, mw, want in (("settled payment → job dispatched once", fake_payment
     ok(label, len(invokes) == want and r.status_code == (200 if want else 402), f"{r.status_code} {len(invokes)}")
 app._lambda, app._ddb = _real_lambda, _real_ddb
 
+# a blocked payer is refused before anything runs or is claimed
+a2a._local_store.clear()
+ran.clear()
+app.payment_middleware = fake_payment_middleware
+with contextlib.redirect_stdout(io.StringIO()):
+    r = c.post("/v1/roll", json={"low": 1, "high": 6},
+               headers={"PAYMENT-SIGNATURE": header("0x77", frm="0x19A0cAc832c96CaF290A254113961aE40a62D63D")})
+ok("blocked payer → 402 payer_not_accepted, route not run, nothing claimed",
+   r.status_code == 402 and r.json()["error"] == "payer_not_accepted" and ran == [] and not a2a._local_store,
+   f"{r.status_code} {ran}")
+
+
+def settles_with_receipt(routes, server):
+    async def mw(request, call_next):
+        resp = await call_next(request)
+        resp.headers["payment-response"] = base64.b64encode(json.dumps(
+            {"success": True, "transaction": "0xabc", "network": "eip155:8453", "payer": "0xAbC"}).encode()).decode()
+        return resp
+    return mw
+
+
+# the settle receipt is logged, tx hash included
+a2a._local_store.clear()
+app.payment_middleware = settles_with_receipt
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": header("0x66")})
+settle = [ln for ln in out.getvalue().splitlines() if ln.startswith("SETTLE ")]
+ok("one SETTLE line carrying the facilitator tx hash",
+   len(settle) == 1 and '"transaction":"0xabc"' in settle[0] and '"success":true' in settle[0], str(settle))
+
 # free routes are untouched by a stray payment header
 app.payment_middleware = real
 a2a._local_store.clear()

@@ -207,6 +207,27 @@ async def _access_log(request, call_next):
 _REFUNDABLE_JOB_PATHS = ("/v1/investigate", "/v1/ledger/report")
 
 
+def _log_settle(request, response) -> None:
+    """One SETTLE line per payment the middleware passed through: what the
+    facilitator's settle step actually returned (PAYMENT-RESPONSE). On
+    2026-12-15, ~95 payments were passed through as settled with no transfer
+    on-chain; this keeps the tx hash (or its absence) for the next one."""
+    raw = response.headers.get("payment-response") or response.headers.get("x-payment-response")
+    try:
+        receipt = json.loads(base64.b64decode(raw)) if raw else None
+    except Exception:
+        receipt = {"undecodable": raw[:200]}
+    receipt = receipt if isinstance(receipt, dict) else {"value": str(receipt)[:200]}
+    print("SETTLE " + json.dumps({
+        "ts": int(time.time()),
+        "path": request.url.path,
+        "status": response.status_code,
+        "header": bool(raw),
+        **{k: receipt.get(k) for k in ("success", "transaction", "network", "payer", "errorReason")
+           if k in receipt},
+    }, separators=(",", ":"), default=str))
+
+
 def _record_paid_call(request, response) -> None:
     """One PAID_CALL line per settled payment.
 
@@ -1645,6 +1666,16 @@ async def x402_mw(request, call_next):
     routes = {**x402_routes, **_SEPOLIA_TRIAL_ROUTES} if _sepolia_trial_open() else x402_routes
     paid_route = f"{request.method} {request.url.path}" in routes
     pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
+    if paid_route and pay_header:
+        from services import refund as refund_svc
+        payer, _ = refund_svc.parse_buyer_from_x_payment(pay_header)
+        if payer and payer.lower() in refund_svc.BLOCKED_PAYERS:
+            _log_402(request, "payer_blocked")
+            return JSONResponse(status_code=402, content={
+                "error": "payer_not_accepted",
+                "detail": "Payments from this wallet are not accepted. No payment was taken.",
+                "retry_hint": {"retryable": False},
+            })
     if paid_route and pay_header and payment_claim.beyond_retention(pay_header, int(time.time())):
         # Valid for longer than a claim is kept: guarding it with a shorter claim
         # would reopen its replay window, so refuse it before anything runs.
@@ -1703,6 +1734,7 @@ async def x402_mw(request, call_next):
         response = _inject_402_challenge_body(response)
         _log_402(request, "payment_rejected" if pay_header else "challenge")
     elif paid_route:
+        _log_settle(request, response)
         # Marks the payment settled first, so a job that then fails is refundable.
         _record_paid_call(request, response)
         await _dispatch_ledger_if_pending(request, response)

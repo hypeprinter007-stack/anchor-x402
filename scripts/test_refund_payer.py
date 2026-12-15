@@ -273,6 +273,14 @@ def main() -> None:
     res = try_refund("m1")
     ok("marked settled but not on-chain -> no USDC sent", not sent and res.get("skipped") == "payment never settled on-chain", str(res))
     ok("...and flagged not_settled_onchain", any(u["ExpressionAttributeValues"].get(":p") == "not_settled_onchain" for u in t.updates), str(t.updates))
+    # Blocked payer: never refunded, even with a real payment.
+    sent.clear()
+    t = FakeTable({"job_id": "b1", "status": "FAILED", "buyer_network": BASE,
+                   "buyer_wallet": "0x19A0cAc832c96CaF290A254113961aE40a62D63D", "price_atomic": 350_000},
+                  payment_key="pk:settled")
+    refund_svc._ddb_table = lambda: t
+    res = try_refund("b1")
+    ok("blocked payer -> no USDC sent", not sent and res.get("skipped") == "payer blocked", str(res))
     # RPC down: refuse rather than guess.
     sent.clear()
     saved = refund_svc._payment_landed
