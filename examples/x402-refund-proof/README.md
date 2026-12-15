@@ -18,6 +18,6 @@ const ok = await paymentLanded(publicClient, {
 if (!ok) return; // not paid, or unknown: no refund
 ```
 
-`npm install && npm test` runs 7 checks: four against real Base mainnet payments (from a $0.001 settle-race test against our own endpoint) and three on a stubbed chain (cancelled authorization, reverted settlement, RPC down).
+`npm install && npm test` runs 8 checks. Six use real Base mainnet data: four payments from a $0.001 settle-race test against our own endpoint, plus a real `cancelAuthorization`, where `authorizationState` returns true yet `paymentLanded` returns false. Two use a stubbed chain: reverted settlement and RPC down.
 
 Background: an x402 refund-drain incident, written up on [x402-foundation/x402#4731](https://github.com/x402-foundation/x402/issues/4731#issuecomment-7752071979). MIT.

@@ -1,11 +1,11 @@
 // node test.mjs  (uses a public Base RPC; set BASE_RPC to override)
 //
 // Real Base mainnet vectors from the anchor-x402 settle-race test of
-// 2026-12-15 (our own test wallet paying our own endpoint, $0.001 each), plus a
-// stubbed-chain vector for the cancelAuthorization trap.
+// 2026-12-15 (our own test wallet paying our own endpoint, $0.001 each), a real
+// cancelAuthorization by the same wallet, and two stubbed failure modes.
 
 import assert from "node:assert/strict";
-import { createPublicClient, http, pad } from "viem";
+import { createPublicClient, http } from "viem";
 import { base } from "viem/chains";
 import { paymentLanded } from "./paymentLanded.mjs";
 
@@ -33,15 +33,24 @@ await check("paid, but less than minValue -> false", async () =>
 await check("paid, but to someone else -> false", async () =>
   assert.equal(await paymentLanded(client, { ...p, nonce: PAID_NONCE, payTo: PAYER }), false));
 
-// The cancelAuthorization trap, on a stubbed chain: the nonce is "used"
-// (authorizationState would return true) but the only event is
-// AuthorizationCanceled, so there is no AuthorizationUsed log to find.
-const canceled = {
-  getLogs: async () => [],  // the AuthorizationUsed filter matches nothing
-  getTransactionReceipt: async () => { throw new Error("must not be reached"); },
-};
-await check("cancelled authorization (authorizationState true, no transfer) -> false", async () =>
-  assert.equal(await paymentLanded(canceled, { ...p, nonce: pad("0xc0ffee") }), false));
+// The cancelAuthorization trap, on real chain data: the same test wallet
+// cancelled this nonce on-chain (tx below). authorizationState() now says
+// "used", yet no money moved, so paymentLanded() must say false.
+const CANCEL_TX = "0x874b29d0d1fb1258afef5cbf60469dd0640e967949278858d3399646f215e0e5";
+const CANCELED_NONCE = "0x0f7842df95882faf25129933df192e74d5682f2beba32b42cf7ebb23db09910c";
+const cancelBlock = (await client.getTransactionReceipt({ hash: CANCEL_TX })).blockNumber;
+const head = await client.getBlockNumber();
+const cancelTo = cancelBlock + 1000n < head ? cancelBlock + 1000n : head;
+await check("cancelled authorization: authorizationState() is true (the trap)", async () =>
+  assert.equal(await client.readContract({
+    address: USDC, functionName: "authorizationState", args: [PAYER, CANCELED_NONCE],
+    abi: [{ name: "authorizationState", type: "function", stateMutability: "view",
+            inputs: [{ type: "address" }, { type: "bytes32" }], outputs: [{ type: "bool" }] }],
+  }), true));
+await check("...but paymentLanded() is false", async () =>
+  assert.equal(await paymentLanded(client, {
+    ...p, nonce: CANCELED_NONCE, fromBlock: cancelBlock - 1000n, toBlock: cancelTo,
+  }), false));
 
 // A reverted settlement must not count even if it emitted logs before reverting.
 const reverted = {
