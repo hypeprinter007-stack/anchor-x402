@@ -1590,8 +1590,9 @@ def _internal_auth_matches(request) -> bool:
 # Paid routes taken offline: refused with a 503 before the 402 challenge, so
 # nobody can pay for them. A paused route's sub-paths (e.g. a job-status poll)
 # stay up. Used 2026-12-13 for /v1/ledger/report while the 200ms-block fix
-# landed.
-_PAUSED_PATHS: set[str] = set()
+# landed, and again 2026-12-15 after refunds went out for payments that never
+# settled on-chain.
+_PAUSED_PATHS: set[str] = {"/v1/ledger/report"}
 
 
 def _dispatch_ledger_job(payload: dict) -> None:

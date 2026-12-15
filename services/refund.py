@@ -156,6 +156,23 @@ def _send_usdc(to_address: str, amount_atomic: int) -> str:
     return "0x" + tx_hash.hex()
 
 
+def _authorization_used(payment_key: str) -> bool:
+    """True if the EIP-3009 authorization behind a Base payment key
+    (pay:eip155:8453:<from>:<nonce>) was consumed on-chain, i.e. the USDC moved."""
+    from web3 import Web3
+
+    parts = payment_key.split(":")
+    if len(parts) != 5 or parts[:3] != ["pay", "eip155", "8453"]:
+        return False
+    authorizer, nonce = parts[3], parts[4]
+    data = ("0xe94a0102"  # authorizationState(address,bytes32)
+            + authorizer.removeprefix("0x").rjust(64, "0")
+            + nonce.removeprefix("0x").rjust(64, "0"))
+    w3 = Web3(Web3.HTTPProvider(BASE_RPC_URL))
+    result = w3.eth.call({"to": Web3.to_checksum_address(USDC_BASE), "data": data})
+    return int.from_bytes(result, "big") != 0
+
+
 def refund_failed_job(job_id: str) -> dict[str, Any]:
     """Refund a single FAILED job. Idempotent — checks DDB for an existing
     refund_tx before sending. Returns the refund result for caller logging."""
@@ -210,6 +227,23 @@ def refund_failed_job(job_id: str) -> dict[str, Any]:
                 "buyer_wallet": buyer_wallet, "job_id": job_id}
     if not buyer_wallet:
         return {"skipped": "no buyer_wallet captured", "job_id": job_id}
+
+    # The settled mark is not proof of payment: on 2026-12-15, 52 refunds went
+    # out for marked jobs whose authorization never landed on-chain. The USDC
+    # contract is the source of truth, so ask it before paying anything back.
+    try:
+        used = _authorization_used(payment_key)
+    except Exception:
+        log.exception("refund on-chain payment check failed job=%s", job_id)
+        return {"skipped": "on-chain payment check unavailable", "job_id": job_id}
+    if not used:
+        table.update_item(
+            Key={"job_id": job_id},
+            UpdateExpression="SET refund_pending = :p",
+            ExpressionAttributeValues={":p": "not_settled_onchain"},
+        )
+        return {"skipped": "payment never settled on-chain", "job_id": job_id,
+                "refund_pending": "not_settled_onchain"}
 
     # Screen the payout recipient before sending — we dogfood our own /v1/screen
     # at the one place anchor sends USDC to an outside wallet. A refund does not

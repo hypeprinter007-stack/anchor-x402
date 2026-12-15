@@ -180,6 +180,7 @@ class _Fake:
 
 _real_lambda, _real_ddb = app._lambda, app._ddb
 app._lambda, app._ddb = _Fake(), _Fake()
+app._PAUSED_PATHS.discard("/v1/ledger/report")  # exercise the dispatch path even while paused in prod
 body = {"wallet": "0x" + "ab" * 20}
 for label, mw, want in (("settled payment → job dispatched once", fake_payment_middleware, 1),
                         ("failed settlement → job never dispatched", settle_fails, 0)):

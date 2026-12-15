@@ -173,7 +173,9 @@ def main() -> None:
        refund_svc._svm_payer_from_tx(one_signer_b64) != str(bystander.pubkey()))
 
     from services import payment_claim
-    payment_claim.was_settled = lambda key: key == "pk:settled"
+    payment_claim.was_settled = lambda key: key in ("pk:settled", "pk:marked_not_onchain")
+    # On-chain truth (USDC authorizationState), stubbed: only pk:settled moved money.
+    refund_svc._authorization_used = lambda key: key == "pk:settled"
 
     print("\nrefund routing on a FAILED job")
     # Solana, payer unknown (the pre-fix production state): must be queued for a
@@ -260,6 +262,26 @@ def main() -> None:
     res = try_refund("u1")
     ok("unsettled payment -> no USDC sent", not sent and res.get("skipped") == "payment not settled", str(res))
     ok("...and not flagged, so a late settle mark can still be refunded", not t.updates, str(t.updates))
+
+    # Settled mark present but the authorization never landed on-chain (2026-12-15:
+    # 52 such refunds drained the treasury). The chain wins over the mark.
+    sent.clear()
+    t = FakeTable({"job_id": "m1", "status": "FAILED", "buyer_network": BASE,
+                   "buyer_wallet": BUYER, "price_atomic": 350_000}, payment_key="pk:marked_not_onchain")
+    refund_svc._ddb_table = lambda: t
+    res = try_refund("m1")
+    ok("marked settled but not on-chain -> no USDC sent", not sent and res.get("skipped") == "payment never settled on-chain", str(res))
+    ok("...and flagged not_settled_onchain", any(u["ExpressionAttributeValues"].get(":p") == "not_settled_onchain" for u in t.updates), str(t.updates))
+    # RPC down: refuse rather than guess.
+    sent.clear()
+    saved = refund_svc._authorization_used
+    refund_svc._authorization_used = lambda key: (_ for _ in ()).throw(RuntimeError("rpc down"))
+    t = FakeTable({"job_id": "m2", "status": "FAILED", "buyer_network": BASE,
+                   "buyer_wallet": BUYER, "price_atomic": 350_000}, payment_key="pk:settled")
+    refund_svc._ddb_table = lambda: t
+    res = try_refund("m2")
+    ok("on-chain check error -> no USDC sent", not sent and res.get("skipped") == "on-chain payment check unavailable", str(res))
+    refund_svc._authorization_used = saved
 
     # A job from before settlement tracking: paid or not is unknowable here.
     sent.clear()
