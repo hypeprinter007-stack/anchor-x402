@@ -1,0 +1,9 @@
+{
+  "name": "x402-refund-proof",
+  "private": true,
+  "type": "module",
+  "description": "Refund only what actually paid you: prove an EIP-3009 x402 payment landed on-chain.",
+  "license": "MIT",
+  "scripts": { "test": "node test.mjs" },
+  "dependencies": { "viem": "^2.21.0" }
+}
