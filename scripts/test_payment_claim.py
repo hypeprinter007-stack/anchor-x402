@@ -224,6 +224,33 @@ settle = [ln for ln in out.getvalue().splitlines() if ln.startswith("SETTLE ")]
 ok("one SETTLE line carrying the facilitator tx hash",
    len(settle) == 1 and '"transaction":"0xabc"' in settle[0] and '"success":true' in settle[0], str(settle))
 
+# per-payer in-flight cap
+a2a._local_store.clear()
+held = [payment_claim.acquire_slot("0xFeed") for _ in range(payment_claim.MAX_IN_FLIGHT)]
+ok("a wallet gets MAX_IN_FLIGHT slots", all(held) and len(set(held)) == payment_claim.MAX_IN_FLIGHT, str(held))
+ok("...and no more", payment_claim.acquire_slot("0xfeed") is None)
+payment_claim.release_slot(held[0])
+ok("a released slot can be taken again", payment_claim.acquire_slot("0xFEED") == held[0])
+
+a2a._local_store.clear()
+ran.clear()
+app.payment_middleware = fake_payment_middleware
+busy = "0x00000000000000000000000000000000000b05e1"
+for _ in range(payment_claim.MAX_IN_FLIGHT):
+    payment_claim.acquire_slot(busy)
+with contextlib.redirect_stdout(io.StringIO()):
+    r = c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": header("0x44", frm=busy)})
+ok("wallet at the cap → 429 too_many_in_flight, route not run, authorization not claimed",
+   r.status_code == 429 and r.json()["error"] == "too_many_in_flight" and ran == []
+   and not any(k.startswith("pay:") for k in a2a._local_store), f"{r.status_code} {ran}")
+
+a2a._local_store.clear()
+ran.clear()
+with contextlib.redirect_stdout(io.StringIO()):
+    r = c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": header("0x43", frm=busy)})
+free_again = payment_claim.acquire_slot(busy) == f"inflight:{busy}:0"
+ok("a finished request releases its slot", r.status_code == 200 and free_again, f"{r.status_code} {free_again}")
+
 # free routes are untouched by a stray payment header
 app.payment_middleware = real
 a2a._local_store.clear()

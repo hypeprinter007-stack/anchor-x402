@@ -1666,6 +1666,7 @@ async def x402_mw(request, call_next):
     routes = {**x402_routes, **_SEPOLIA_TRIAL_ROUTES} if _sepolia_trial_open() else x402_routes
     paid_route = f"{request.method} {request.url.path}" in routes
     pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
+    payer = None
     if paid_route and pay_header:
         from services import refund as refund_svc
         payer, _ = refund_svc.parse_buyer_from_x_payment(pay_header)
@@ -1687,6 +1688,26 @@ async def x402_mw(request, call_next):
                       "route's maxTimeoutSeconds.",
             "retry_hint": {"retryable": True, "action": "sign_fresh_authorization"},
         })
+    slot = ""
+    if paid_route and pay_header and payer:
+        slot = await run_in_threadpool(payment_claim.acquire_slot, payer)
+        if slot is None:
+            # Taken before the claim, so a refused request does not burn its
+            # authorization: the buyer can resend the same payment shortly.
+            _log_402(request, "too_many_in_flight")
+            return JSONResponse(status_code=429, headers={"Retry-After": "5"}, content={
+                "error": "too_many_in_flight",
+                "detail": f"This wallet already has {payment_claim.MAX_IN_FLIGHT} paid requests "
+                          "in progress. Wait for one to finish, then retry. No payment was taken.",
+                "retry_hint": {"retryable": True, "after_seconds": 5},
+            })
+    try:
+        return await _x402_paid(request, call_next, routes, paid_route, pay_header)
+    finally:
+        await run_in_threadpool(payment_claim.release_slot, slot)
+
+
+async def _x402_paid(request, call_next, routes, paid_route, pay_header):
     if paid_route and pay_header and not await run_in_threadpool(payment_claim.claim, pay_header):
         # A copy of an authorization already presented: refuse before the route
         # runs, or N concurrent copies run it N times for one settlement.

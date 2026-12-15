@@ -132,3 +132,38 @@ def claim(header: str) -> bool:
     except Exception:
         log.exception("payment claim store unavailable; allowing")
         return True
+
+
+# Per-payer in-flight cap. The route runs before settlement, so every verified
+# authorization buys one route run even if it can never settle: on 2026-12-14 a
+# wallet sent 584 attempts at the LLM routes, ran ~98 model calls for 5
+# payments, and its burst rate-limited Bedrock for everyone. A wallet may hold
+# at most MAX_IN_FLIGHT unsettled requests at once; honest agents rarely need
+# more. A slot left by a crashed request frees itself after SLOT_TTL_S.
+MAX_IN_FLIGHT = 3
+SLOT_TTL_S = 330  # API function timeout (300s) plus margin
+
+
+def acquire_slot(payer: str) -> str | None:
+    """Take one of the payer's in-flight slots; returns its key, or None if all
+    are taken. Fails open (returns "") if the store is unreachable."""
+    try:
+        exp = int(time.time()) + SLOT_TTL_S
+        for i in range(MAX_IN_FLIGHT):
+            key = f"inflight:{payer.lower()}:{i}"
+            if a2a._put_once(key, exp):
+                return key
+        return None
+    except Exception:
+        log.exception("in-flight store unavailable; allowing")
+        return ""
+
+
+def release_slot(key: str) -> None:
+    """Free a slot: rewrite it as already expired, which _put_once treats as free."""
+    if not key:
+        return
+    try:
+        a2a._put(key, int(time.time()) - 1, {"released": True})
+    except Exception:
+        log.exception("in-flight slot release failed key=%s (frees at TTL)", key)
