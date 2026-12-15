@@ -1613,7 +1613,7 @@ def _internal_auth_matches(request) -> bool:
 # stay up. Used 2026-12-13 for /v1/ledger/report while the 200ms-block fix
 # landed, and again 2026-12-15 after refunds went out for payments that never
 # settled on-chain.
-_PAUSED_PATHS: set[str] = {"/v1/ledger/report"}
+_PAUSED_PATHS: set[str] = set()
 
 
 def _dispatch_ledger_job(payload: dict) -> None:

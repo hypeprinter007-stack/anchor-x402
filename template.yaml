@@ -325,8 +325,6 @@ Resources:
           Type: Schedule
           Properties:
             Schedule: cron(0 18 * * ? *)
-            # Off since 2026-12-15 (refund drain); re-enable deliberately.
-            Enabled: false
             Description: Daily 18:00 UTC scan for FAILED /v1/investigate jobs without a refund_tx — backstops the inline refund-on-poll path.
       Policies:
         - Statement:
