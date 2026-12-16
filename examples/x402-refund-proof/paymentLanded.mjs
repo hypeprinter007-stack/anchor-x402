@@ -9,8 +9,8 @@
 //
 // What holds: the AuthorizationUsed(payer, nonce) event (emitted only by
 // transferWithAuthorization / receiveWithAuthorization) in a successful
-// transaction that also carries Transfer(payer -> payTo, value >= minValue)
-// on the same token.
+// transaction, immediately followed by that call's own
+// Transfer(payer -> payTo, value >= minValue) on the same token.
 
 import { parseAbiItem, parseEventLogs, erc20Abi } from "viem";
 
@@ -43,9 +43,16 @@ export async function paymentLanded(client, { token, payer, payTo, nonce, minVal
   for (const log of used) {
     const receipt = await client.getTransactionReceipt({ hash: log.transactionHash });
     if (receipt.status !== "success") continue;
-    const transfers = parseEventLogs({ abi: erc20Abi, logs: receipt.logs, eventName: "Transfer" });
-    if (transfers.some((t) => same(t.address, token) && same(t.args.from, payer)
-        && same(t.args.to, payTo) && t.args.value >= minValue)) {
+    // Bind the transfer to this authorization, not just to the transaction:
+    // transferWithAuthorization emits AuthorizationUsed and then its own
+    // Transfer, so the Transfer must be the very next log. A batched tx that
+    // consumes the authorization paying someone else and separately transfers
+    // to payTo does not count.
+    const next = receipt.logs.find((l) => l.logIndex === log.logIndex + 1);
+    if (!next) continue;
+    const [t] = parseEventLogs({ abi: erc20Abi, logs: [next], eventName: "Transfer" });
+    if (t && same(t.address, token) && same(t.args.from, payer)
+        && same(t.args.to, payTo) && t.args.value >= minValue) {
       return true;
     }
   }

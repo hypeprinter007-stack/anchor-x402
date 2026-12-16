@@ -60,6 +60,21 @@ const reverted = {
 await check("reverted settlement -> false", async () =>
   assert.equal(await paymentLanded(reverted, { ...p, nonce: PAID_NONCE }), false));
 
+// Batched tx: the authorization pays someone else (its own Transfer right
+// after it), and a separate plain transfer to payTo appears later. The money
+// arrived, but not from this authorization, so it does not count.
+const OTHER = "0x000000000000000000000000000000000000bEEF";
+const topic = (a) => "0x" + a.slice(2).toLowerCase().padStart(64, "0");
+const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const xfer = (to, i) => ({ address: USDC, logIndex: i, data: "0x" + (1000n).toString(16).padStart(64, "0"),
+  topics: [TRANSFER, topic(PAYER), topic(to)] });
+const batched = {
+  getLogs: async () => [{ transactionHash: PAID_TX, logIndex: 0 }],
+  getTransactionReceipt: async () => ({ status: "success", logs: [xfer(OTHER, 1), xfer(PAY_TO, 2)] }),
+};
+await check("batched tx: authorization paid someone else, separate transfer to payTo -> false", async () =>
+  assert.equal(await paymentLanded(batched, { ...p, nonce: PAID_NONCE }), false));
+
 // RPC failure must surface, never read as paid.
 const down = { getLogs: async () => { throw new Error("rpc down"); } };
 await check("RPC error -> throws (caller refunds nothing)", async () =>
