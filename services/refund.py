@@ -182,7 +182,8 @@ def _payment_landed(payment_key: str, created_at: int, min_atomic: int, treasury
 
     authorizationState() alone is not enough: cancelAuthorization() marks a nonce
     used without moving any money. So find the AuthorizationUsed event (emitted
-    only by a transfer) near the job's creation and check that tx's Transfer.
+    only by a transfer) near the job's creation and require the Transfer it
+    emits right after it.
     """
     from web3 import Web3
 
@@ -207,7 +208,10 @@ def _payment_landed(payment_key: str, created_at: int, min_atomic: int, treasury
         receipt = w3.eth.get_transaction_receipt(used["transactionHash"])
         if receipt["status"] != 1:
             continue
-        for lg in receipt["logs"]:
+        # transferWithAuthorization emits AuthorizationUsed, then its own
+        # Transfer: require that very next log, so a batched tx that spends the
+        # authorization elsewhere and separately pays us does not count.
+        for lg in (x for x in receipt["logs"] if x["logIndex"] == used["logIndex"] + 1):
             t = [x.hex() if isinstance(x, bytes) else str(x) for x in lg["topics"]]
             t = ["0x" + x.removeprefix("0x") for x in t]
             if (lg["address"].lower() == USDC_BASE.lower() and len(t) == 3
