@@ -35,6 +35,23 @@ MAX_CLAIM_S = 366 * 24 * 3600
 log = logging.getLogger("payment_claim")
 
 
+def settled_network(payload: dict) -> str:
+    """The network the SDK actually matches and settles on.
+
+    V2 payloads are matched to requirements on `accepted.network`; a top-level
+    `network` there is ignored by the SDK, so it is attacker-controlled noise.
+    On 2026-12-15 a payer sent real Solana payments in `accepted` alongside a
+    fake EVM `authorization` and a top-level "eip155:8453": reading those
+    booked Solana payments as Base payments from an address of its choosing
+    (refunded on Base) and gave each copy of one Solana payment a fresh replay
+    key. V1 payloads (no `accepted`) carry the network at the top level.
+    """
+    accepted = payload.get("accepted")
+    if isinstance(accepted, dict):
+        return str(accepted.get("network") or "")
+    return str(payload.get("network") or "")
+
+
 def claim_key(header: str) -> str:
     """Stable id for the authorization a payment header carries.
 
@@ -42,16 +59,18 @@ def claim_key(header: str) -> str:
     the token contract consumes exactly once. Solana: the message the payer
     signed. Not the whole transaction: the fee payer's signature slot is
     outside the payer's signature, so a copy with different bytes there is
-    the same payment. Anything else: the header bytes.
+    the same payment. Only the shape that belongs to the settled network is
+    read (see settled_network). Anything else: the header bytes.
     """
     try:
         payload = json.loads(base64.b64decode(header))
-        network = payload.get("network") or (payload.get("accepted") or {}).get("network") or ""
+        network = settled_network(payload)
         inner = payload.get("payload") or {}
-        auth = inner.get("authorization") or {}
-        if auth.get("nonce") and auth.get("from"):
-            return f"pay:{network}:{str(auth['from']).lower()}:{str(auth['nonce']).lower()}"
-        if isinstance(inner.get("transaction"), str):
+        if network.startswith("eip155:"):
+            auth = inner.get("authorization") or {}
+            if auth.get("nonce") and auth.get("from"):
+                return f"pay:{network}:{str(auth['from']).lower()}:{str(auth['nonce']).lower()}"
+        elif network.startswith("solana:") and isinstance(inner.get("transaction"), str):
             return f"pay:{network}:{_svm_message_digest(inner['transaction'])}"
     except Exception:
         pass

@@ -71,6 +71,32 @@ ok("Solana copy with a different fee-payer slot → same key",
    payment_claim.claim_key(_svm_header(Signature.default())) == payment_claim.claim_key(_svm_header(Signature.new_unique())))
 ok("garbage header still gets a key", payment_claim.claim_key("not base64!").startswith("pay:raw:"))
 
+# 2026-12-15 attack shape: a real Solana payment in `accepted` plus a fake EVM
+# authorization and a top-level Base network. Only the Solana part is settled,
+# so only the Solana part may name the payment or the payer.
+def _disguised(fake_nonce: str, top: str = "eip155:8453") -> str:
+    real = json.loads(base64.b64decode(_svm_header(Signature.default())))
+    real["network"] = top
+    real["payload"]["authorization"] = {"from": "0x19a0cAc832c96CaF290A254113961aE40a62D63D", "nonce": fake_nonce}
+    return base64.b64encode(json.dumps(real).encode()).decode()
+
+
+solana_key = payment_claim.claim_key(_svm_header(Signature.default()))
+ok("fake EVM authorization beside a Solana payment → the Solana key",
+   payment_claim.claim_key(_disguised("0xaa")) == solana_key, payment_claim.claim_key(_disguised("0xaa")))
+ok("...so copies with different fake nonces are the same payment",
+   payment_claim.claim_key(_disguised("0xaa")) == payment_claim.claim_key(_disguised("0xbb")))
+from services import refund as _refund
+_payer_net = _refund.parse_buyer_from_x_payment(_disguised("0xaa"))
+ok("payer and network come from the Solana payment, not the decoy",
+   _payer_net == (str(_payer.pubkey()), "solana:x"), str(_payer_net))
+ok("top-level network suffixes don't mint new keys",
+   payment_claim.claim_key(_disguised("0xaa", "eip155:8453:7")) == solana_key)
+_evm = json.loads(base64.b64decode(header("0x31")))
+_evm["network"] = "eip155:8453:3"
+ok("EVM payment: a junk top-level network is ignored",
+   payment_claim.claim_key(base64.b64encode(json.dumps(_evm).encode()).decode()) == payment_claim.claim_key(header("0x31")))
+
 # claim
 a2a._local_store.clear()
 ok("first presentation is claimed", payment_claim.claim(header("0x01")) is True)

@@ -120,11 +120,17 @@ def parse_buyer_from_x_payment(x_payment_header: str | None) -> tuple[str | None
     except Exception:
         return None, None
 
-    network = payload.get("network") or (payload.get("accepted") or {}).get("network")
-    inner = payload.get("payload") or {}
-    buyer = (inner.get("authorization") or {}).get("from")
+    from services.payment_claim import settled_network
 
-    if not buyer and isinstance(inner.get("transaction"), str):
+    # Only the payload shape that belongs to the network the SDK settles on:
+    # a fake EVM `authorization` next to a real Solana payment once steered
+    # Base refunds to an address the payer chose (2026-12-15).
+    network = settled_network(payload) or None
+    inner = payload.get("payload") or {}
+    buyer = None
+    if network and network.startswith("eip155:"):
+        buyer = (inner.get("authorization") or {}).get("from")
+    elif network and network.startswith("solana:") and isinstance(inner.get("transaction"), str):
         # Isolated: a decode failure must not cost us the network too, since that
         # alone is enough to queue a manual refund.
         try:
