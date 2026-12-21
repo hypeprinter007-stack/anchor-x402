@@ -16,6 +16,7 @@ We do **not** hold SOC 2, ISO 27001, or PCI certifications. We are explicit abou
 | [Regulated deployment guide](regulated-deployment.md) | Trust boundaries, compliance inheritance from AWS, customer-side responsibilities, reference architectures | Integrators in regulated institutions | ~5,300 words |
 | [On-chain verifiability](on-chain-verifiability.md) | The cryptographic primitive, how customers verify anchors independently of the service | Anyone evaluating audit-trail integrity | ~1,800 words |
 | [Observability](observability.md) | CloudWatch dashboard + status page setup, what to expose publicly, what customers should monitor on their side | Operators + consumers | ~1,000 words |
+| [Incident postmortem: refund drain, Dec 2026](incident-2026-12-refund-drain.md) | How a buyer drained automated refunds and got free model calls, what we got wrong (including blaming the wrong party), and the checks that now hold | Security reviewers, x402 builders | ~1,700 words |
 
 Every document is current as of the most recent commit on `main`. The codebase is at https://github.com/hypeprinter007-stack/anchor-x402 and these docs sit beside it.
 
