@@ -262,6 +262,29 @@ ok("...and the rejection is logged with its reason",
    '"kind":"payment_identity_mismatch"' in out.getvalue() and "contradicts" in out.getvalue(), out.getvalue()[-300:])
 
 
+# an SDK-side rejection logs its reason, and every 402 body says how to pay
+def rejects(reason):
+    def factory(routes, server):
+        async def mw(request, call_next):
+            from starlette.responses import JSONResponse as _JR
+            pr = {"x402Version": 2, "error": reason, "resource": {"url": "https://api.anchor-x402.com/v1/roll"},
+                  "accepts": [{"scheme": "exact", "network": "eip155:8453"}]}
+            return _JR({}, status_code=402, headers={"payment-required": base64.b64encode(json.dumps(pr).encode()).decode()})
+        return mw
+    return factory
+
+
+a2a._local_store.clear()
+app.payment_middleware = rejects("No matching payment requirements")
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    r = c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": header("0x5a")})
+ok("SDK rejection → its reason is in the CHALLENGE line",
+   r.status_code == 402 and '"err":"No matching payment requirements"' in out.getvalue(), out.getvalue()[-300:])
+_hdr = json.loads(base64.b64decode(r.headers["payment-required"]))
+ok("402 body carries how_to_pay; the payment-required header does not",
+   r.json().get("how_to_pay", {}).get("guide", "").startswith("https://") and "how_to_pay" not in _hdr)
+
+
 def settles_with_receipt(routes, server):
     async def mw(request, call_next):
         resp = await call_next(request)

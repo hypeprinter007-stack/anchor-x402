@@ -1529,6 +1529,35 @@ def _agentcash_openapi():
 app.openapi = _agentcash_openapi
 
 
+def _sdk_402_reason(response):
+    """Why the SDK refused a payment it returned 402 for, or None. It puts the
+    reason in the challenge's `error` (no matching requirements, the
+    facilitator's invalid_reason) or, when settlement failed, in the
+    payment-response header's errorReason. Without this, rejections logged no
+    cause: 2026-12-17's failed Solana buyer couldn't be diagnosed."""
+    for name, field in (("payment-response", "errorReason"), ("payment-required", "error")):
+        try:
+            value = json.loads(base64.b64decode(response.headers.get(name, ""))).get(field)
+        except Exception:
+            continue
+        if value:
+            return str(value)
+    return None
+
+
+# In the 402 body only: the payment-required header stays exactly what SDKs
+# parse. For clients that read a 402 as "down" (2026-12 logs: a bot polling
+# /v1/screen every 15 minutes for a week, never paying).
+_HOW_TO_PAY = {
+    "summary": "Pay per call in USDC, no account or API key: sign one of `accepts` "
+               "and resend the same request with a PAYMENT-SIGNATURE header.",
+    "node": "npm install @x402/fetch @x402/evm viem",
+    "python": "pip install x402",
+    "guide": "https://anchor-x402.com/guides/pay-x402-api-node/",
+    "mcp": "https://api.anchor-x402.com/mcp",
+}
+
+
 def _inject_402_challenge_body(response):
     """The x402 Python SDK defaults to header-only 402 challenges: the full
     PaymentRequired JSON lands in the `payment-required` response header
@@ -1585,7 +1614,7 @@ def _inject_402_challenge_body(response):
     new_headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
     if challenge_mutated:
         new_headers["payment-required"] = base64.b64encode(json.dumps(challenge).encode()).decode()
-    return _JSONResponse(content=challenge, status_code=402, headers=new_headers)
+    return _JSONResponse(content={**challenge, "how_to_pay": _HOW_TO_PAY}, status_code=402, headers=new_headers)
 
 
 def _log_402(request, kind, err=None):
@@ -1791,8 +1820,9 @@ async def _x402_paid(request, call_next, routes, paid_route, pay_header):
             )
         raise
     if response.status_code == 402:
+        reason = _sdk_402_reason(response) if pay_header else None
         response = _inject_402_challenge_body(response)
-        _log_402(request, "payment_rejected" if pay_header else "challenge")
+        _log_402(request, "payment_rejected" if pay_header else "challenge", err=reason)
     elif paid_route:
         _log_settle(request, response)
         # Marks the payment settled first, so a job that then fails is refundable.
