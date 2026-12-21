@@ -97,6 +97,25 @@ _evm["network"] = "eip155:8453:3"
 ok("EVM payment: a junk top-level network is ignored",
    payment_claim.claim_key(base64.b64encode(json.dumps(_evm).encode()).decode()) == payment_claim.claim_key(header("0x31")))
 
+def _enc(d) -> str:
+    return base64.b64encode(json.dumps(d).encode()).decode()
+
+
+ic = payment_claim.identity_conflict
+_sol = json.loads(base64.b64decode(_svm_header(Signature.default())))
+ok("decoy (Solana + fake authorization + top-level Base) → conflict", ic(_disguised("0xaa")) is not None)
+ok("decoy without a top-level network → conflict (authorization on Solana)",
+   ic(_enc({**_sol, "payload": {**_sol["payload"], "authorization": {"from": "0x19a0"}}})) is not None)
+ok("Solana transaction on an EVM accepted → conflict",
+   ic(_enc({"accepted": {"network": "eip155:8453"}, "payload": {"transaction": "AA=="}})) is not None)
+ok("plain EVM payment → no conflict", ic(header("0x31")) is None)
+ok("plain Solana payment → no conflict", ic(_svm_header(Signature.default())) is None)
+ok("redundant top-level network that agrees → no conflict",
+   ic(_enc({**json.loads(base64.b64decode(header("0x31"))), "network": "eip155:8453"})) is None)
+ok("V1 payload (no accepted) → not judged",
+   ic(_enc({"x402Version": 1, "network": "base", "payload": {"authorization": {"from": "0xAbC"}}})) is None)
+ok("garbage → not judged", ic("not base64!") is None)
+
 # claim
 a2a._local_store.clear()
 ok("first presentation is claimed", payment_claim.claim(header("0x01")) is True)
@@ -229,6 +248,18 @@ with contextlib.redirect_stdout(io.StringIO()):
 ok("blocked payer → 402 payer_not_accepted, route not run, nothing claimed",
    r.status_code == 402 and r.json()["error"] == "payer_not_accepted" and ran == [] and not a2a._local_store,
    f"{r.status_code} {ran}")
+
+
+# a self-contradicting payment is refused before the blocklist, slot or claim
+a2a._local_store.clear()
+ran.clear()
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    r = c.post("/v1/roll", json={"low": 1, "high": 6}, headers={"PAYMENT-SIGNATURE": _disguised("0xaa")})
+ok("decoy → 400 payment_identity_mismatch, route not run, nothing claimed or slotted",
+   r.status_code == 400 and r.json()["error"] == "payment_identity_mismatch" and ran == [] and not a2a._local_store,
+   f"{r.status_code} {ran} {list(a2a._local_store)}")
+ok("...and the rejection is logged with its reason",
+   '"kind":"payment_identity_mismatch"' in out.getvalue() and "contradicts" in out.getvalue(), out.getvalue()[-300:])
 
 
 def settles_with_receipt(routes, server):

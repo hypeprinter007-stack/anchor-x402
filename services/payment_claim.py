@@ -52,6 +52,37 @@ def settled_network(payload: dict) -> str:
     return str(payload.get("network") or "")
 
 
+def identity_conflict(header: str) -> str | None:
+    """Why a V2 payment names two different payments, or None.
+
+    The SDK settles `accepted` and ignores everything else, so a payload whose
+    other fields disagree with it (a top-level network, an EVM authorization on
+    a Solana payment, a Solana transaction on an EVM one) is only useful to a
+    reader that looks at the wrong field: the 2026-12-15 decoy shape. Refused
+    outright rather than parsed around. V1 and undecodable payloads return None
+    (V1 has no `accepted`; the SDK rejects garbage itself).
+    """
+    try:
+        payload = json.loads(base64.b64decode(header))
+    except Exception:
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("accepted"), dict):
+        return None
+    network = str(payload["accepted"].get("network") or "")
+    top = payload.get("network")
+    if top is not None and top != network:
+        return f"network {str(top)[:40]!r} contradicts accepted.network {network!r}"
+    inner = payload.get("payload")
+    if not isinstance(inner, dict):
+        return None
+    evm = network.startswith("eip155:")
+    if "authorization" in inner and not evm:
+        return f"EVM authorization on accepted.network {network!r}"
+    if "transaction" in inner and evm:
+        return f"Solana transaction on accepted.network {network!r}"
+    return None
+
+
 def claim_key(header: str) -> str:
     """Stable id for the authorization a payment header carries.
 

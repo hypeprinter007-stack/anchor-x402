@@ -1697,6 +1697,15 @@ async def x402_mw(request, call_next):
     paid_route = f"{request.method} {request.url.path}" in routes
     pay_header = request.headers.get("payment-signature") or request.headers.get("x-payment")
     payer = None
+    conflict = payment_claim.identity_conflict(pay_header) if paid_route and pay_header else None
+    if conflict:
+        _log_402(request, "payment_identity_mismatch", err=conflict)
+        return JSONResponse(status_code=400, content={
+            "error": "payment_identity_mismatch",
+            "detail": f"The payment payload contradicts itself: {conflict}. "
+                      "Send only the fields of the payment in `accepted`. No payment was taken.",
+            "retry_hint": {"retryable": True, "action": "sign_fresh_authorization"},
+        })
     if paid_route and pay_header:
         from services import refund as refund_svc
         payer, _ = refund_svc.parse_buyer_from_x_payment(pay_header)
