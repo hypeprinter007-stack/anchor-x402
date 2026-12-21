@@ -142,19 +142,12 @@
     },
     {
       "path": "/v1/screen",
-      "method": "GET",
+      "method": "POST",
       "price_usd": 0.005,
       "price": "$0.005",
       "category": "security",
       "description": "Is this address safe to pay? Screen a wallet address before you pay or send funds to it: an OFAC SDN sanctions check of the address plus address reputation (drainer, phishing, mixer, money laundering) for EVM and Solana. Returns one verdict to branch on (allow, review, or block) with a 0-100 risk score and per-signal evidence. AML / KYT counterparty check for x402 payments.",
       "description_ja": "エージェント決済向けウォレットリスク事前チェック：OFAC SDN制裁に加え、アドレス評価（ドレイナー、フィッシング、ミキサー、資金洗浄）を allow／review／block の推奨と各シグナルの詳細として返却します。",
-      "params": {
-        "wallet": {
-          "type": "string",
-          "required": true,
-          "description": "EVM 0x… (40 hex) or Solana base58 pubkey"
-        }
-      },
       "tags": [
         "sanctions",
         "ofac",
@@ -269,19 +262,12 @@
     },
     {
       "path": "/v1/resolve/name",
-      "method": "GET",
+      "method": "POST",
       "price_usd": 0.001,
       "price": "$0.001",
       "category": "web3",
       "description": "Cross-chain name resolution: ENS (.eth) and Bonfida SNS (.sol). Returns resolved address(es) per registry.",
       "description_ja": "クロスチェーンの名前解決。ENS（.eth）とBonfida SNS（.sol）に対応し、各レジストリから解決アドレスを返却します。",
-      "params": {
-        "name": {
-          "type": "string",
-          "required": true,
-          "description": "Human-readable name"
-        }
-      },
       "tags": [
         "ens",
         "sns",
@@ -304,26 +290,12 @@
     },
     {
       "path": "/v1/price/token",
-      "method": "GET",
+      "method": "POST",
       "price_usd": 0.001,
       "price": "$0.001",
       "category": "finance",
       "description": "USD spot price for any major token by symbol or chain+contract. CoinGecko-backed, 60s cache.",
       "description_ja": "主要トークンのUSDスポット価格を、シンボル指定またはchain+contract指定で取得。CoinGeckoバックエンド、60秒キャッシュ。",
-      "params": {
-        "symbol": {
-          "type": "string",
-          "description": "Token symbol (BTC, ETH, etc.). Mutually exclusive with chain+contract."
-        },
-        "chain": {
-          "type": "string",
-          "description": "Chain slug: base, ethereum, solana, polygon, arbitrum, optimism, bsc, avalanche."
-        },
-        "contract": {
-          "type": "string",
-          "description": "Token contract address. Required with chain."
-        }
-      },
       "tags": [
         "price",
         "spot",
@@ -431,19 +403,12 @@
     },
     {
       "path": "/v1/intel/wallet",
-      "method": "GET",
+      "method": "POST",
       "price_usd": 0.005,
       "price": "$0.005",
       "category": "security",
       "description": "Unified wallet intelligence bundle. ONE call returns balances on Base + Ethereum + Solana, USDC across chains, tx counts, ENS/SNS reverse, sanctions verdict — aggregated from 8-10 parallel sources.",
       "description_ja": "統合ウォレットインテリジェンスバンドル。1回のコールで、Base/Ethereum/Solanaの残高、チェーン横断のUSDC残高、tx数、ENS/SNS逆引き、制裁判定を返却。8〜10件のソースから並列で集約します。",
-      "params": {
-        "wallet": {
-          "type": "string",
-          "required": true,
-          "description": "EVM 0x… or Solana base58 pubkey"
-        }
-      },
       "tags": [
         "wallet-intel",
         "balances",

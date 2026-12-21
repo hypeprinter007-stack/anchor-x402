@@ -1486,6 +1486,36 @@ def _agentcash_openapi():
         operation.setdefault("responses", {}).setdefault(
             "402", {"description": "Payment Required"}
         )
+    # Base URL and the payment header, so generated clients get both (reported
+    # by an outside QA agent 2026-12-20). The scheme documents the x402 header;
+    # its value is a signed payment for the route's 402 challenge, not a key.
+    schema["servers"] = [{"url": "https://api.anchor-x402.com"}]
+    schema.setdefault("components", {})["securitySchemes"] = {
+        "x402": {
+            "type": "apiKey", "in": "header", "name": "PAYMENT-SIGNATURE",
+            "description": "x402 V2 payment: base64 PaymentPayload signed for this route's "
+                           "402 challenge (PAYMENT-REQUIRED header). Call once without it to "
+                           "get the challenge. The V1 X-PAYMENT spelling is also accepted.",
+        }
+    }
+    for path_ops in paths.values():
+        for operation in path_ops.values():
+            if isinstance(operation, dict) and "x-payment-info" in operation:
+                operation["security"] = [{"x402": []}]
+    # Free protocol doors listed in /.well-known/x402 but mounted outside FastAPI's
+    # router. Each has its own card with the real contract.
+    for path, summary, card in (
+        ("/v1/a2a", "Agent-to-agent JSON-RPC 2.0 (signed, free)",
+         "https://anchor-x402.com/.well-known/agent-card.json"),
+        ("/mcp", "MCP Streamable HTTP endpoint (free to list; tools/call pays per call via x402)",
+         "https://anchor-x402.com/.well-known/mcp/server-card.json"),
+    ):
+        paths.setdefault(path, {}).setdefault("post", {
+            "summary": summary,
+            "description": f"Protocol endpoint; see {card} for methods and signing.",
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {"type": "object"}}}},
+            "responses": {"200": {"description": "JSON-RPC response"}},
+        })
     # Free routes (health, job-status polls): declare "no auth" explicitly so
     # discovery validators don't flag a missing auth mode.
     for path_ops in paths.values():
