@@ -26,6 +26,7 @@ No SOC 2 / ISO 27001 / PCI / HIPAA — this is the commodity tier, fit for sandb
 - **MCP server:** [`anchor-x402-mcp`](https://www.npmjs.com/package/anchor-x402-mcp) on npm. One config block in Claude Desktop, Claude Code, Codex CLI, ChatGPT Desktop, Cursor, or OpenAI Agents SDK and the services become callable tools that auto-pay from your Base wallet. `npx anchor-x402-mcp`.
 - **Direct HTTP:** any x402 v2 client SDK works — [`@x402/fetch`](https://www.npmjs.com/package/@x402/fetch) for TypeScript, the Python x402 SDK, or Rust. Same dance: 402 → sign → retry.
 - **Source:** [github.com/hypeprinter007-stack/anchor-x402](https://github.com/hypeprinter007-stack/anchor-x402) (MIT licensed — fork it, audit it, deploy your own)
+- **Task pages:** [screen a wallet](/screen-wallet/) · [audit agent spending](/track-x402-spending/) · [prove a file existed](/proof-of-existence-api/) · [verify a decision receipt](/verify-ai-agent-decisions/) · [all task pages](/tasks/)
 - **Discovery surfaces:** [CDP Bazaar](https://docs.cdp.coinbase.com/x402/bazaar), [agentic.market](https://api.agentic.market/v1/services/search?q=api.anchor-x402.com), [Agent Arena](https://agentarena.site/api/agent/8453/47261) (ERC-8004), [Virtuals ACP](https://app.virtuals.io), the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=anchor-x402), [Glama](https://glama.ai/mcp/servers/hypeprinter007-stack/anchor-x402-mcp), [mcp.so](https://mcp.so/server/anchor-x402-mcp).
 
 ## On-chain verifiability

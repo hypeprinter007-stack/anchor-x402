@@ -21,6 +21,16 @@ anchor-x402 exposes 18 stateless services on AWS Lambda + FastAPI. Each endpoint
 - [Guide: pay an x402 API from Node.js](https://anchor-x402.com/guides/pay-x402-api-node/) — complete ~30-line client, works against any endpoint here
 - [Guide: accept x402 payments in Python](https://anchor-x402.com/guides/accept-x402-payments-python/) — the FastAPI server pattern this service runs
 
+## Task pages (agent retrieval)
+
+Task-oriented pages with the exact question, endpoint, price, Python/TypeScript examples, example responses, schemas/errors, limits, and skill links:
+
+- [Screen a wallet](/screen-wallet/) · [x402 sanctions screening](/x402-sanctions-screening/) · [Wallet risk API](/wallet-risk-api/)
+- [Track x402 spending](/track-x402-spending/) · [Signed expense report](/agent-expense-report/)
+- [Proof of existence](/proof-of-existence-api/) · [Verify agent decisions](/verify-ai-agent-decisions/) · [Decode transactions](/decode-evm-transaction/) · [Verifiable randomness](/verifiable-randomness-api/) · [Resolve names](/ens-resolution-api/)
+- [All task pages](/tasks/)
+- [Screen an x402 merchant](/guides/screen-an-x402-merchant-before-paying/) · [Audit agent USDC spending](/guides/audit-an-agents-usdc-spending/) · [Prove a decision timestamp](/guides/prove-an-agent-decision-at-a-specific-time/) · [Verify an AI document](/guides/verify-an-ai-generated-document/) · [Reconcile Agentic Wallet expenses](/guides/reconcile-coinbase-agentic-wallet-expenses/)
+
 ## Services (18 paid endpoints)
 
 ### Commodity primitives (9)
