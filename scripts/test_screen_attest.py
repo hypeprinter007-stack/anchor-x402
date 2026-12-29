@@ -38,6 +38,44 @@ TORNADO = "0x8589427373d6d84e98730d7795d8f6f8731fda16"  # delisted 2025-03-21; k
 CLEAN = "0x1111111111111111111111111111111111111111"
 
 
+def test_goplus_merge():
+    print("screen: GoPlus is asked for Ethereum and Base, answers merged")
+    calls = []
+
+    class _R:
+        def __init__(self, result): self._r = result
+        def raise_for_status(self): pass
+        def json(self): return {"result": self._r}
+
+    by_chain = {"1": {"contract_address": "0", "phishing_activities": "0"},
+                "8453": {"contract_address": "1", "phishing_activities": "1", "number_of_malicious_contracts_created": "2"}}
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(params["chain_id"])
+        if params["chain_id"] not in by_chain:
+            raise RuntimeError("down")
+        return _R(by_chain[params["chain_id"]])
+
+    real_get, real_lookup = screen_svc.requests.get, screen_svc._goplus_lookup
+    screen_svc.requests.get = fake_get
+    screen_svc._goplus_cache.clear()
+    try:
+        r = real_lookup("0x" + "ab" * 20)
+        ok("both chains queried", sorted(calls) == ["1", "8453"], str(calls))
+        ok("a flag set on Base counts", r["phishing_activities"] == "1" and r["contract_address"] == "1", str(r))
+        ok("counts take the largest", r["number_of_malicious_contracts_created"] == 2, str(r))
+        del by_chain["8453"]
+        screen_svc._goplus_cache.clear()
+        r = real_lookup("0x" + "cd" * 20)
+        ok("one chain down → the other's answer is used", r == {"contract_address": "0", "phishing_activities": "0"}, str(r))
+        by_chain.clear()
+        screen_svc._goplus_cache.clear()
+        ok("every chain down → None (layer unavailable)", real_lookup("0x" + "ef" * 20) is None)
+    finally:
+        screen_svc.requests.get = real_get
+        screen_svc._goplus_cache.clear()
+
+
 def test_screen():
     print("screen: enriched payment-risk verdict")
 
@@ -143,6 +181,7 @@ def test_attest():
 
 
 if __name__ == "__main__":
+    test_goplus_merge()
     test_screen()
     test_attest()
     print()

@@ -7,7 +7,8 @@ cheapest-and-most-authoritative first:
   1. OFAC SDN floor (local, instant, critical). Every digital-currency
      address on Treasury's SDN list, generated into services/ofac_sdn.py.
   2. GoPlus address-security (drainer / phishing / mixer / laundering labels
-     and contract-vs-EOA). One cached HTTP call; degrades to `partial` on
+     and contract-vs-EOA), asked for Ethereum and Base in parallel and merged.
+     Cached; degrades to `partial` on
      timeout rather than failing the verdict — this call sits in the payment
      loop, so a 502 here would block the agent's payment.
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import requests
@@ -84,12 +86,45 @@ def _infer_chain(wallet: str) -> Literal["ethereum", "solana", "unknown"]:
     return "unknown"
 
 
-def _goplus_lookup(address: str) -> dict | None:
-    """Return GoPlus address-security `result` dict, or None on any failure.
+# Ethereum for the reputation history, Base because that is where x402
+# payments settle: contract detection and contract-linked flags are per chain
+# (2026-12-29: a look-alike that is a contract on Base read as an EOA on chain 1).
+_GOPLUS_CHAINS = ("1", "8453")
 
-    Cached by address; the reputation DB is address-based and cross-chain, so
-    we query with chain_id=1 (Ethereum canonical) regardless of EVM origin.
-    Never raises — callers treat None as "layer unavailable".
+
+def _goplus_one(address: str, chain_id: str, headers: dict) -> dict | None:
+    try:
+        resp = requests.get(
+            _GOPLUS_URL.format(addr=address),
+            params={"chain_id": chain_id},
+            headers=headers,
+            timeout=_GOPLUS_TIMEOUT_S,
+        )
+        resp.raise_for_status()
+        return resp.json().get("result") or None
+    except Exception:
+        return None
+
+
+def _merge_goplus(results: list[dict]) -> dict:
+    """A flag is set if any chain sets it; counts take the largest."""
+    merged: dict = {}
+    for r in results:
+        for k, v in r.items():
+            if k == "number_of_malicious_contracts_created":
+                try:
+                    merged[k] = max(int(merged.get(k, 0) or 0), int(v or 0))
+                except (TypeError, ValueError):
+                    pass
+            elif str(v) == "1" or k not in merged:
+                merged[k] = v
+    return merged
+
+
+def _goplus_lookup(address: str) -> dict | None:
+    """Return the GoPlus address-security result merged across _GOPLUS_CHAINS,
+    or None if every chain failed. Cached by address. Never raises: callers
+    treat None as "layer unavailable".
     """
     key = address.lower()
     hit = _goplus_cache.get(key)
@@ -99,17 +134,9 @@ def _goplus_lookup(address: str) -> dict | None:
     token = os.getenv("GOPLUS_ACCESS_TOKEN", "").strip()
     if token:
         headers["Authorization"] = token
-    try:
-        resp = requests.get(
-            _GOPLUS_URL.format(addr=address),
-            params={"chain_id": "1"},
-            headers=headers,
-            timeout=_GOPLUS_TIMEOUT_S,
-        )
-        resp.raise_for_status()
-        result = resp.json().get("result") or None
-    except Exception:
-        result = None
+    with ThreadPoolExecutor(len(_GOPLUS_CHAINS)) as pool:
+        found = [r for r in pool.map(lambda c: _goplus_one(address, c, headers), _GOPLUS_CHAINS) if r]
+    result = _merge_goplus(found) if found else None
     # Cache successes only; a transient failure should be retried next call.
     if result is not None:
         _goplus_cache[key] = (time.time() + _GOPLUS_CACHE_TTL_S, result)
