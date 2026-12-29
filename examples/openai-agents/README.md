@@ -102,6 +102,29 @@ The protocol is short: a server that wants payment returns `402 Payment Required
 
 For the agent, that whole roundtrip is invisible — it's one tool call.
 
+## Guarded variant
+
+`agent_guarded.py` installs a fail-closed PaymentGuard on the paying x402
+client. Before any signature, it screens the exact payTo with Anchor, caps the
+payment, and enforces an optional allowlist/budget. A blocked payment aborts
+before signature creation.
+
+Dry run — no keys, network, or funds:
+
+    python agent_guarded.py --dry-run
+    # allow under cap -> None
+    # over cap -> exceeds_cap
+    # blocked -> flagged_recipient
+
+Real run — same environment variables as above; adds about $0.005 per screened
+payment, and caps at 5 USDC by default:
+
+    python agent_guarded.py --max-atomic 2000000 0x...<wallet>
+
+The screen is paid by a separate x402 client so the guard cannot recurse into
+itself. The guard is the reference implementation in `middleware/`; see its
+README for checks, budget scope, and limits.
+
 ## Submitting as a cookbook PR
 
 If you want to merge this into [openai/openai-cookbook](https://github.com/openai/openai-cookbook), here's the conversion path:
