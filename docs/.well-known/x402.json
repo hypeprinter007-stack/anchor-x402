@@ -146,7 +146,7 @@
       "price_usd": 0.005,
       "price": "$0.005",
       "category": "security",
-      "description": "Is this address safe to pay? Screen a wallet address before you pay or send funds to it: an OFAC SDN sanctions check of the address plus address reputation (drainer, phishing, mixer, money laundering) for EVM and Solana. Returns one verdict to branch on (allow, review, or block) with a 0-100 risk score and per-signal evidence. AML / KYT counterparty check for x402 payments.",
+      "description": "Is this address safe to pay? Screen a wallet address before you pay or send funds to it: an OFAC SDN sanctions check of the address plus address reputation (drainer, phishing, mixer, money laundering) for EVM and Solana. Returns one verdict to branch on (allow, review, or block) with a 0-100 risk score and per-signal evidence. AML / KYT counterparty check for x402 payments. Does not detect address-poisoning look-alikes; compare the full address yourself.",
       "description_ja": "エージェント決済向けウォレットリスク事前チェック：OFAC SDN制裁に加え、アドレス評価（ドレイナー、フィッシング、ミキサー、資金洗浄）を allow／review／block の推奨と各シグナルの詳細として返却します。",
       "tags": [
         "sanctions",
@@ -156,13 +156,13 @@
         "kyc"
       ],
       "input_schema": {
-        "type": "object",
         "properties": {
           "wallet": {
             "type": "string",
-            "description": "EVM 0x… (40 hex) or Solana base58 pubkey"
+            "description": "EVM 0x… address (40 hex) or Solana base58 pubkey."
           }
         },
+        "type": "object",
         "required": [
           "wallet"
         ]
@@ -276,13 +276,13 @@
         "resolver"
       ],
       "input_schema": {
-        "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Human-readable name"
+            "description": "Human-readable name, e.g. 'vitalik.eth' or 'bonfida.sol'. ENS (.eth) and Bonfida SNS (.sol) are supported."
           }
         },
+        "type": "object",
         "required": [
           "name"
         ]
@@ -304,21 +304,21 @@
         "tokens"
       ],
       "input_schema": {
-        "type": "object",
         "properties": {
           "symbol": {
             "type": "string",
-            "description": "Token symbol (BTC, ETH, etc.). Mutually exclusive with chain+contract."
+            "description": "Token symbol like 'ETH', 'BTC', 'SOL', 'USDC'. Mutually exclusive with chain+contract."
           },
           "chain": {
             "type": "string",
-            "description": "Chain slug: base, ethereum, solana, polygon, arbitrum, optimism, bsc, avalanche."
+            "description": "Chain slug: base, ethereum, solana, polygon, arbitrum, optimism, bsc, avalanche. Use with contract."
           },
           "contract": {
             "type": "string",
-            "description": "Token contract address. Required with chain."
+            "description": "Token contract address. Requires chain."
           }
-        }
+        },
+        "type": "object"
       }
     },
     {
@@ -417,13 +417,13 @@
         "aggregator"
       ],
       "input_schema": {
-        "type": "object",
         "properties": {
           "wallet": {
             "type": "string",
-            "description": "EVM 0x… or Solana base58 pubkey"
+            "description": "EVM 0x… address (40 hex) or Solana base58 pubkey."
           }
         },
+        "type": "object",
         "required": [
           "wallet"
         ]

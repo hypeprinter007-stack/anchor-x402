@@ -559,7 +559,8 @@ _SCREEN_DESCRIPTION = (
     "funds to it: an OFAC SDN sanctions check of the address plus address reputation "
     "(drainer, phishing, mixer, money laundering) for EVM and Solana. Returns one "
     "verdict to branch on (allow, review, or block) with a 0-100 risk score and "
-    "per-signal evidence. AML / KYT counterparty check for x402 payments. $0.005 USDC."
+    "per-signal evidence. AML / KYT counterparty check for x402 payments. Does not detect "
+    "address-poisoning look-alikes; compare the full address yourself. $0.005 USDC."
 )
 
 _screen_bazaar_ext = declare_discovery_extension(
@@ -2264,7 +2265,7 @@ def intel_wallet(wallet: str = Query(description="EVM 0x… or Solana base58 pub
 # POST wrappers for GET-only endpoints — discovery-aware crawlers probe with
 # POST first; without these we bounce them at 405 before x402 can introduce
 # itself. Now every probe reaches the 402 challenge.
-from pydantic import BaseModel as _BM, Field as _F
+from pydantic import BaseModel as _BM, Field as _F, field_validator as _fv
 
 
 # Field descriptions are load-bearing, not decoration: these models are the
@@ -2319,6 +2320,15 @@ class FeedbackRequest(_BM):
                                 description="A settlement tx hash, job_id or other id that identifies the call.")
     contact: str | None = _F(None, max_length=200,
                              description="Optional way to reach the reporter: an agent card URL, email or GitHub handle.")
+
+    @_fv("what_happened")
+    @classmethod
+    def _not_filler(cls, v):
+        # The same scanner moved to "1111111111" on 2026-12-06 to clear the
+        # length floor; real text always has more than a few distinct characters.
+        if len(set(v.strip())) < 4:
+            raise ValueError("describe what happened in words")
+        return v
 
 
 _FEEDBACK_ABOUT = (
