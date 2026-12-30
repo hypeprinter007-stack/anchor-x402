@@ -15,11 +15,19 @@ verdict, and only then authorize.
 The screening call is `/v1/screen` at **$0.005**. The goal is a decision in code,
 not a dashboard glance.
 
+> **What you need:** a wallet with a little USDC on Base and its private key
+> available to your code as `BASE_PRIVATE_KEY`. x402 is a standard for paying
+> per request: a paid API answers your first request with `402 Payment Required`
+> and a description of the payment it wants, and an x402 client library signs the
+> USDC payment and retries. [How x402 payments work](/guides/pay-x402-api-node/).
+
 ## 1. Discover the exact payment
 
-Start from the x402 payment requirements, not the merchant name:
+Start from the x402 payment requirements (the `402` reply), not the merchant
+name:
 
-- The `payTo` address (or the name you must resolve first).
+- The `payTo` address: the wallet the money will actually go to (or a name you
+  must resolve first).
 - The chain and token (USDC on Base/Solana/Arc, or JPYC on Polygon).
 - The amount and any fee/escrow instructions.
 - The invoice ID or reference, for logging.
@@ -32,21 +40,23 @@ pay.
 
 - ENS `.eth` or SNS `.sol` to chain-specific addresses.
 - Keep the original string for the audit trail.
-- Confirm the chain. A 0x address may exist on multiple chains; the payment
-  chain is part of the request.
+- Confirm the chain you are paying on. A `0x` address is the same on every EVM
+  chain, so check that the payment's network is the one you expect. The screen
+  itself takes only the address: it checks the OFAC list, and for `0x`
+  addresses checks reputation on Ethereum and Base.
 
 ## 3. Screen the exact destination
 
-Use `/v1/screen` with the exact payTo and chain:
+Use `/v1/screen` with the exact payTo address:
 
 - `GET /v1/screen?wallet=<address>`
 - `POST /v1/screen` with `{"wallet": "<address>"}`
-- **$0.005 USDC** on Base, Solana, or Arc; JPYC on Polygon.
+- **$0.005 USDC** on Base, Solana, or Arc, or ¥1 in JPYC on Polygon.
 
 Example:
 
 ```python
-import os
+import asyncio, os
 from eth_account import Account
 from x402.client import x402Client
 from x402.http.clients.httpx import x402HttpxClient
@@ -58,18 +68,19 @@ client.register("eip155:8453", ExactEvmScheme(
     EthAccountSigner(Account.from_key(os.environ["BASE_PRIVATE_KEY"]))
 ))
 
-async with x402HttpxClient(client) as http:
-    r = await http.get(
-        "https://api.anchor-x402.com/v1/screen",
-        params={"wallet": pay_to},
-    )
-    r.raise_for_status()
-    verdict = r.json()
+async def screen(pay_to: str) -> dict:
+    async with x402HttpxClient(client) as http:
+        r = await http.get(
+            "https://api.anchor-x402.com/v1/screen",
+            params={"wallet": pay_to},
+        )
+        r.raise_for_status()
+        return r.json()
+
+verdict = asyncio.run(screen("0xMerchantPayTo"))
 ```
 
-If your agent already has an x402 client, reuse it so the fee is paid by the same
-wallet and the request is reproducible. Do not screen with a different wallet than
-the one that will pay unless that is intentional.
+If your agent already has an x402 client, reuse it for the screen.
 
 ## 4. Interpret the verdict
 
@@ -82,7 +93,9 @@ Apply a policy before the payment:
 block  -> stop; log the matching signal and source
 review -> hold for a human; do not describe as safe
 allow  -> proceed only after the exact destination is confirmed
-error/missing/partial -> stop or retry with fail-closed semantics
+partial on a 0x address -> hold; reputation lookup failed, retry later
+partial on a Solana address -> sanctions-only; treat allow as provisional
+error/missing/unknown chain -> stop or retry with fail-closed semantics
 ```
 
 Do not convert `allow` into "nothing can go wrong". A clean screen means no
@@ -92,10 +105,12 @@ flagged match in the data available.
 
 - On a timeout or 5xx, do not treat the screen as an approval. Retry with backoff;
   if it still fails, hold.
-- On a partial result, hold. Partial means coverage was incomplete, not clean.
+- On a partial result for a `0x` address, hold: the reputation lookup failed.
+  Solana addresses are always partial (sanctions check only), so decide in your
+  policy whether that is enough for the amount.
 - Log: invoice id, merchant, payTo, chain, amount, screen verdict, score, signals,
   timestamp, and the receipt/anchors if available.
-- Re-screen if the destination, amount tier, or chain changes materially.
+- Re-screen if the destination changes.
 
 ## 6. What not to do
 
@@ -111,19 +126,19 @@ flagged match in the data available.
 
 ```text
 [ ] exact payTo extracted
-[ ] name resolved to a chain-specific address
+[ ] name resolved to an address
 [ ] chain and token confirmed
 [ ] /v1/screen called with the exact payTo
 [ ] recommendation and partial read
 [ ] policy applied before signing
 [ ] audit log written
-[ ] retry/refund path known if the screen fails
+[ ] hold path known if the screen fails or times out
 ```
 
 ## Where this fits
 
 For a reusable agent behavior, use the
-[screen-before-pay skill](https://skills.sh/hypeprinter007-stack/anchor-agent-skills/screen-before-pay).
+[screen-before-pay skill](https://github.com/hypeprinter007-stack/anchor-agent-skills/tree/main/skills/screen-before-pay).
 For a bundled wallet snapshot first, see [Wallet risk](/wallet-risk-api/).
 
 ## Markdown version

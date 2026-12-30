@@ -14,6 +14,12 @@ just because the invoice was well-formed. `/v1/screen` adds an OFAC-focused
 pre-flight to that moment: one $0.005 check, one verdict, before the signature
 is created.
 
+> **What you need:** a wallet with a little USDC on Base (this call costs half a
+> cent) and its private key available to your code as `BASE_PRIVATE_KEY`. The API
+> uses x402, a standard for paying per request: your first request gets a `402
+> Payment Required` reply with the price, and the x402 client library signs the
+> USDC payment and retries for you. [How x402 payments work](/guides/pay-x402-api-node/).
+
 ## Use this when
 
 - Your agent pays unknown x402 merchants or refund addresses.
@@ -22,12 +28,13 @@ is created.
 
 ## What the screen covers
 
-- OFAC sanctions matching for the address.
-- Address reputation signals: drainer, phishing, mixer, and money-laundering
-  patterns where available.
+- OFAC sanctions matching for the address (the US Treasury's SDN list), for
+  both EVM and Solana addresses.
+- For EVM (`0x…`) addresses only: reputation signals from GoPlus, checked on
+  Ethereum and Base, such as drainer, phishing, mixer and money-laundering links.
 - A risk level, numeric score, and per-signal evidence with sources.
-- Whether the result was partial, meaning the reputation layer did not fully
-  answer and only the sanctions floor ran.
+- Whether the result was partial, meaning only the sanctions check ran. Solana
+  addresses are always partial, because there is no reputation data for them.
 
 It is a pre-flight, not a legal compliance opinion. It does not see indirect
 exposure, nested services, or addresses that never touched the labels it knows.
@@ -37,16 +44,17 @@ counsel.
 ## The call
 
 `GET /v1/screen?wallet=<address>` or `POST /v1/screen` with `{"wallet": "..."}`.
-**$0.005 USDC** on Base, Solana, or Arc; JPYC on Polygon.
+**$0.005 USDC** on Base, Solana, or Arc, or ¥1 in JPYC on Polygon.
 
-Resolve `.eth`/`.sol` names to addresses first. Screen the exact destination you
+The only input is the address; the chain is inferred from its shape. Resolve
+`.eth`/`.sol` names to addresses first. Screen the exact destination you
 will pay, not the buyer or a derived address. If the destination changes, discard
 the verdict and re-screen.
 
 ### Python
 
 ```python
-import os
+import asyncio, os
 from eth_account import Account
 from x402.client import x402Client
 from x402.http.clients.httpx import x402HttpxClient
@@ -58,14 +66,17 @@ client.register("eip155:8453", ExactEvmScheme(
     EthAccountSigner(Account.from_key(os.environ["BASE_PRIVATE_KEY"]))
 ))
 
-async with x402HttpxClient(client) as http:
-    r = await http.get(
-        "https://api.anchor-x402.com/v1/screen",
-        params={"wallet": "0xRecipientAddress"},
-    )
-    r.raise_for_status()
-    verdict = r.json()
-print(verdict["recommendation"], verdict["risk_score"])
+async def main():
+    async with x402HttpxClient(client) as http:
+        r = await http.get(
+            "https://api.anchor-x402.com/v1/screen",
+            params={"wallet": "0xRecipientAddress"},
+        )
+        r.raise_for_status()
+        verdict = r.json()
+    print(verdict["recommendation"], verdict["risk_score"])
+
+asyncio.run(main())
 ```
 
 ### TypeScript
@@ -98,23 +109,37 @@ console.log(verdict.recommendation, verdict.risk_score);
 
 ## Example response
 
+A sanctioned address (the Lazarus Group, on the OFAC SDN list):
+
 ```json
 {
-  "wallet": "0xRecipientAddress",
-  "chain_inferred": "eip155:8453",
-  "sanctions_match": false,
-  "sanctioned_lists": [],
-  "risk_level": "low",
-  "risk_score": 3,
-  "recommendation": "allow",
-  "signals": [],
-  "checked_at": "2026-12-29T12:00:00Z",
-  "partial": false
+  "wallet": "0x098b716b8aaf21512996dc57eb0615e2383e2f96",
+  "chain_inferred": "ethereum",
+  "sanctions_match": true,
+  "sanctioned_lists": ["OFAC SDN", "LAZARUS GROUP", "DPRK3"],
+  "risk_level": "critical",
+  "notes": "Address is on the OFAC SDN list as LAZARUS GROUP (program DPRK3). DO NOT transact without a regulatory-approved exception.",
+  "address_type": "eoa",
+  "recommendation": "block",
+  "risk_score": 100,
+  "signals": [
+    {"code": "ofac_sdn", "severity": "critical", "source": "treasury.gov", "detail": "OFAC SDN, LAZARUS GROUP, DPRK3"},
+    {"code": "sanctioned", "severity": "critical", "source": "goplus", "detail": "On a sanctions list"},
+    {"code": "stealing_attack", "severity": "critical", "source": "goplus", "detail": "Linked to token-stealing attacks"}
+  ],
+  "labels": [],
+  "corpus_version": "ofac-sdn-2026-11-02",
+  "partial": false,
+  "checked_at": 1798545600
 }
 ```
 
-If `sanctions_match` is true, expect a signal with a source such as `treasury.gov`
-and a list name. Treat that as a stop, not a warning to proceed with review.
+`sanctions_match` is true when the address is on the OFAC list (a signal with
+source `treasury.gov`, and the list entry in `sanctioned_lists`) or when GoPlus
+flags it as sanctioned (source `goplus`, and `sanctioned_lists` may be empty).
+Either way, treat it as a stop, not a warning to proceed with review. A clean
+address has `recommendation: "allow"`, an empty `signals` list and
+`risk_score: 0`. `checked_at` is a Unix timestamp.
 
 ## Decision rule
 
@@ -122,7 +147,9 @@ and a list name. Treat that as a stop, not a warning to proceed with review.
 block  -> do not pay; explain the match
 review -> hold for a human; do not describe as safe
 allow  -> no flagged match; still confirm the destination
-missing/partial/error -> hold
+partial on an EVM address -> hold (reputation lookup failed)
+partial on a Solana address -> sanctions-only; allow is provisional
+missing/unknown chain/error -> hold
 ```
 
 Fail closed. A screen error is not an approval.
@@ -130,13 +157,16 @@ Fail closed. A screen error is not an approval.
 ## Errors
 
 - `402` — payment not settled.
-- `400` — malformed address or unsupported chain.
+- `422` — the `wallet` field is missing.
+- A malformed address returns `200` with `chain_inferred: "unknown"` and
+  `recommendation: "review"`. Don't pay it.
 - Upstream failure — no verdict; treat as blocked and retry later.
 
 ## Limits
 
 - Address-poisoning look-alikes are not detected.
-- Partial coverage is not a clean bill of health.
+- Partial coverage is not a clean bill of health. Solana addresses only get the
+  sanctions check.
 - Sanctions lists and labels can change; re-screen before material payments.
 - This is not a full AML/KYT program and not legal advice.
 

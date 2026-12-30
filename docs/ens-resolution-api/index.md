@@ -13,6 +13,12 @@ permalink: /ens-resolution-api/
 addresses it resolves to, with a TTL hint. Use it before screening or paying when
 the agent was given a human-readable name rather than a public key.
 
+> **What you need:** a wallet with a little USDC on Base (this call costs a tenth of a cent)
+> and its private key available to your code as `BASE_PRIVATE_KEY`. The API uses
+> x402, a standard for paying per request: your first request gets a `402 Payment
+> Required` reply with the price, and the x402 client library signs the USDC
+> payment and retries for you. [How x402 payments work](/guides/pay-x402-api-node/).
+
 ## Use this when
 
 - An agent has `name.eth` or `name.sol` and needs a payout address.
@@ -32,7 +38,7 @@ the agent was given a human-readable name rather than a public key.
 `GET /v1/resolve/name?name=<name>` or `POST /v1/resolve/name` with
 `{"name": "<name>"}`.
 
-**$0.001 USDC** on Base, Solana, or Arc; JPYC on Polygon.
+**$0.001 USDC** on Base, Solana, or Arc, or ¥0.1 in JPYC on Polygon.
 
 Responses include the input name, resolved addresses with chain and
 `ttl_hint_seconds`, `resolved_at`, `registry_used` (`ENS`, `SNS`, or null), and
@@ -43,7 +49,7 @@ success.
 ### Python
 
 ```python
-import os
+import asyncio, os
 from eth_account import Account
 from x402.client import x402Client
 from x402.http.clients.httpx import x402HttpxClient
@@ -55,16 +61,22 @@ client.register("eip155:8453", ExactEvmScheme(
     EthAccountSigner(Account.from_key(os.environ["BASE_PRIVATE_KEY"]))
 ))
 
-async with x402HttpxClient(client) as http:
-    r = await http.get(
-        "https://api.anchor-x402.com/v1/resolve/name",
-        params={"name": "example.eth"},
-    )
-    r.raise_for_status()
-    print(r.json())
+async def main():
+    async with x402HttpxClient(client) as http:
+        r = await http.get(
+            "https://api.anchor-x402.com/v1/resolve/name",
+            params={"name": "example.eth"},
+        )
+        r.raise_for_status()
+        print(r.json())
+
+asyncio.run(main())
 ```
 
 ### TypeScript
+
+`paidFetch` is the x402-wrapped `fetch` from the
+[Node.js client guide](/guides/pay-x402-api-node/).
 
 ```js
 const res = await paidFetch(
@@ -79,14 +91,18 @@ console.log(await res.json());
 {
   "name": "example.eth",
   "addresses": [
-    { "chain": "eip155:8453", "address": "0xRecipient", "ttl_hint_seconds": 3600 }
+    { "chain": "ethereum", "address": "0xRecipient", "ttl_hint_seconds": 3600 }
   ],
-  "resolved_at": 1767000000,
+  "resolved_at": 1798545600,
   "registry_used": "ENS",
   "supported_tlds": [".eth", ".sol"],
-  "notes": []
+  "notes": null
 }
 ```
+
+`chain` is `ethereum` for `.eth` names (the address from the name's Ethereum
+mainnet record) and `solana` for `.sol` names. `notes` is `null` on success and
+a sentence explaining the problem otherwise.
 
 ## Errors and edge cases
 

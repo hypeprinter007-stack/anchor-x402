@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "Verify an AI agent decision receipt"
-description: "Check a signed Anchor decision receipt against its input/output hashes, expected signer, and Base anchor for free. Fail closed; a valid receipt is not a correct decision."
+description: "Check a signed Anchor decision receipt against its input/output hashes, its signature, and its Base anchor for free. Fail closed; a valid receipt is not a correct decision."
 permalink: /verify-ai-agent-decisions/
 ---
 
@@ -9,11 +9,18 @@ permalink: /verify-ai-agent-decisions/
 
 > **The question:** "Can I independently check that this agent actually produced this decision, signed by this key, at this anchor?"
 
-`/v1/attest/verify` is free. It checks an existing receipt: the signature over
-the input/output hashes and decision, the expected signer, and the Base anchor
-root. It does not create a new attestation.
+A decision receipt is a small record that says "this signer approved this
+decision about this input and output, at this time". `/v1/attest` creates one:
+it takes fingerprints (SHA-256 hashes) of the agent's input and output plus a
+short decision string, checks a signature over them, and records a combined
+fingerprint (the Merkle root) on Base and Solana.
 
-Use `/v1/attest` ($0.010) when you need to create one; use verify when you
+`/v1/attest/verify` is free. It checks an existing receipt: that the signature
+over the input/output hashes and decision is valid, which key made it, and that
+the combined fingerprint is recorded in the Base transaction you name. It does
+not create a new attestation.
+
+Use `/v1/attest` ($0.01) when you need to create one; use verify when you
 already hold a receipt and want to check it.
 
 ## Use this when
@@ -24,10 +31,12 @@ already hold a receipt and want to check it.
 
 ## What it checks
 
-- The signature over the receipt payload, for EIP-191 or Ed25519 as declared.
-- That the recovered signer matches the expected signer (when you supply one).
-- That the Base transaction exists and its anchored root matches the receipt.
-- Whether the Merkle root and anchored block/time are consistent.
+- The signature over the receipt, as declared: `eip191` (an Ethereum wallet
+  signature) or `ed25519` (a Solana wallet signature).
+- Which key signed it. It returns the `signer`; comparing that to the key you
+  trust is up to your app.
+- That the Base transaction exists, succeeded, and carries this receipt's
+  Merkle root. The Solana anchor is not checked.
 
 It does not decide whether the decision was correct, reasonable, or allowed by
 policy. A valid receipt proves a signed artifact and an anchor, not the merits.
@@ -49,6 +58,22 @@ policy. A valid receipt proves a signed artifact and an anchor, not the merits.
 
 For Ed25519, set `scheme` to `ed25519` and include `signer_pubkey`.
 The decision string is whatever the original attestation used; do not reformat it.
+
+The signature is over these exact bytes (UTF-8, `\n` line breaks, no trailing
+newline):
+
+```text
+anchor-x402/attest/v1
+input=<input_hash>
+output=<output_hash>
+decision=<decision>
+```
+
+**Which receipts can be verified:** ones where the signer supplied the
+signature when the receipt was created (`signed_by: "caller"`). If the receipt
+was created without a signature, Anchor's treasury signed it
+(`signed_by: "treasury"`), but that signature isn't returned yet, so the
+receipt can't be checked here.
 
 **Free.** No wallet, no payment, no signature required from you.
 
@@ -99,10 +124,13 @@ console.log(res.status, await res.json());
   "anchor_confirmed": true,
   "root_matches": true,
   "anchored_at_block": 12345678,
-  "anchored_at_time": "2026-12-29T12:00:00Z",
-  "notes": []
+  "anchored_at_time": 1798545600,
+  "notes": "Verified: signature binds the signer to the decision and the root is anchored on Base."
 }
 ```
+
+`anchored_at_time` is a Unix timestamp. `notes` is a one-line explanation, and
+names the failed check when `valid` is false.
 
 Require all of the following before treating the receipt as verified:
 
@@ -117,8 +145,8 @@ validity from signer identity and from whether the underlying decision was right
 
 ## Errors and edge cases
 
-- `400` — malformed hashes, unknown scheme, missing signature, or inconsistent
-  fields.
+- `422` — a required field is missing (`signature`, `scheme`, `base_tx`, the
+  hashes, `decision`) or `scheme` isn't `eip191` or `ed25519`.
 - `valid: false` — the receipt does not verify; read `notes`.
 - A valid signature with an unknown signer is not an authorized receipt.
 - Ed25519 requires `signer_pubkey`; EIP-191 recovers an EVM address.
@@ -128,8 +156,8 @@ validity from signer identity and from whether the underlying decision was right
 
 - Verification is only as good as the receipt fields you supply. Do not recompute
   or reformat the signed payload.
-- Anchor confirmation on one chain is not proof of the other chain unless the
-  receipt includes both; check the receipt's metadata.
+- Only the Base anchor is checked. If you rely on the Solana anchor too, look up
+  that transaction yourself.
 - A free verification does not prove the underlying input/output artifacts are
   available or unmodified; keep them and compare hashes locally.
 

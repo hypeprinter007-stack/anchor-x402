@@ -9,9 +9,17 @@ permalink: /proof-of-existence-api/
 
 > **The question:** "Prove this exact file or model output existed at this time, without uploading it."
 
-`/v1/anchor` writes a 32-byte digest to Base mainnet and Solana mainnet in
-parallel and returns both transaction hashes. Anyone can read the chains and
-verify the digest independently, with no contact with Anchor.
+`/v1/anchor` records a digest of your file on Base mainnet and Solana mainnet in
+parallel and returns both transaction hashes. A digest (a SHA-256 hash) is a
+short fingerprint of the file: anyone holding the same file gets the same
+fingerprint, but the fingerprint doesn't reveal the file. Anyone can read the
+chains and check the digest independently, with no contact with Anchor.
+
+> **What you need:** a wallet with a little USDC on Base (this call costs half a
+> cent) and its private key available to your code as `BASE_PRIVATE_KEY`. The API
+> uses x402, a standard for paying per request: your first request gets a `402
+> Payment Required` reply with the price, and the x402 client library signs the
+> USDC payment and retries for you. [How x402 payments work](/guides/pay-x402-api-node/).
 
 ## Use this when
 
@@ -43,9 +51,12 @@ or
 { "data": { "anything": "JSON" }, "note": "optional 200-char note" }
 ```
 
-For `data`, Anchor canonicalizes with sorted keys and compact separators and
-SHA-256s it. For `hash`, you supply the digest. Do not include a `0x` prefix in
-the hash field.
+Send exactly one of `hash` or `data`. For `hash`, you supply the digest: 64 hex
+characters, no `0x` prefix. For `data`, Anchor serialises the JSON with sorted
+keys and compact separators (Python's `json.dumps(data, sort_keys=True,
+separators=(",", ":"))`, which escapes non-ASCII characters as `\uXXXX`) and
+hashes that. If you will verify from another language, hash the file yourself and
+send `hash`. The `note` is returned to you but not written on-chain.
 
 **$0.005 USDC** on Base, Solana, or Arc; the Polygon rail accepts JPYC at ¥1 per
 anchor.
@@ -53,7 +64,7 @@ anchor.
 ### Python
 
 ```python
-import hashlib, os
+import asyncio, hashlib, os
 from eth_account import Account
 from x402.client import x402Client
 from x402.http.clients.httpx import x402HttpxClient
@@ -67,10 +78,13 @@ client.register("eip155:8453", ExactEvmScheme(
     EthAccountSigner(Account.from_key(os.environ["BASE_PRIVATE_KEY"]))
 ))
 
-async with x402HttpxClient(client) as http:
-    r = await http.post("https://api.anchor-x402.com/v1/anchor", json={"hash": digest})
-    r.raise_for_status()
-    print(r.json())
+async def main():
+    async with x402HttpxClient(client) as http:
+        r = await http.post("https://api.anchor-x402.com/v1/anchor", json={"hash": digest})
+        r.raise_for_status()
+        print(r.json())
+
+asyncio.run(main())
 ```
 
 ### TypeScript
@@ -93,10 +107,15 @@ console.log(await res.json());
 {
   "merkle_root": "64-hex-characters",
   "base": { "tx": "0x...", "explorer_url": "https://basescan.org/tx/0x..." },
-  "solana": { "tx": "...", "explorer_url": "https://explorer.solana.com/tx/..." },
-  "anchored_at": 1767000000
+  "solana": { "tx": "...", "explorer_url": "https://solscan.io/tx/..." },
+  "anchored_at": 1798545600,
+  "note": null
 }
 ```
+
+When you send `hash`, `merkle_root` is that same digest. `anchored_at` is a Unix
+timestamp. `solana` is `null` if the Solana write failed; the Base anchor still
+stands on its own.
 
 ## Verify independently
 
@@ -110,7 +129,8 @@ A missing receipt is not confirmation. If only one chain reports, say so.
 ## Errors
 
 - `402` — payment not settled.
-- `400` — malformed hash, non-32-byte digest, or conflicting `hash`/`data`.
+- `422` — `hash` isn't 64 hex characters, or you sent both or neither of
+  `hash` and `data`.
 - Upstream anchoring failure — retry; check whether one chain landed before
   resubmitting to avoid a duplicate.
 
@@ -118,8 +138,8 @@ A missing receipt is not confirmation. If only one chain reports, say so.
 
 - Existence at anchor time, not creation time or authorship.
 - The commitment is public; secrets should not be anchored directly.
-- Dual-chain anchoring makes forgery require reorging two independent L1s, but it
-  does not make the underlying data true.
+- Anchoring on two independent chains (Base and Solana) means a forger would have
+  to rewrite both histories, but it does not make the underlying data true.
 - Use `/v1/attest` when you also need a signed decision over input/output hashes.
 
 ## Install as an agent skill

@@ -12,8 +12,17 @@ needs a period, a classification, and evidence for every material line. This
 guide reconciles the wallet's Base USDC expenses with Anchor's reconstructed
 ledger.
 
-Scope: a Base Agentic Wallet, USDC, and x402 spend. If the wallet is on another
-chain or uses a different token, adjust the queries and treat labels separately.
+Scope: a Base Agentic Wallet, USDC, and x402 spend. Anchor's ledger covers Base
+only. Both calls are paid per request with x402, so you need a wallet with a
+little USDC on Base and its private key in your code.
+[How x402 payments work](/guides/pay-x402-api-node/).
+
+How payments are recognised: the recipient matches anchor's registry of known
+x402 services, or the transaction calls USDC's `transferWithAuthorization` (the
+method x402 payments settle with) directly. Payments sent through a smart-account
+wallet that wraps that call may be missed, so compare against the wallet's own
+history. This matters here: if the Agentic Wallet is a smart
+account, check how its payments appear on-chain before relying on the totals.
 
 ## 1. Export the wallet side
 
@@ -29,12 +38,13 @@ If the export is unavailable, reconstruct from the chain and label what is missi
 
 ## 2. Pull the Anchor ledger
 
-Fast view: `POST /v1/ledger/summary` with wallet, period, direction outbound, and
-`group_by` (service or recipient). **$0.01**.
+Fast view: `POST /v1/ledger/summary` with wallet, period (up to 31 days),
+direction outbound, and `group_by` (service or recipient). **$0.01**.
 
-Evidence: `POST /v1/ledger/report` with `format` `markdown` or `csv` and
-`group_by`. **$0.35**, async job, poll the status URL. The report is signed and
-anchored to Base and Solana.
+Evidence: `POST /v1/ledger/report` with `group_by` and `format: "both"` (the
+default). **$0.35**, async job, poll the status URL. The Markdown report's
+fingerprint is signed and anchored to Base and Solana; the CSV is not, so keep
+the Markdown file as the evidence copy.
 
 Record the exact request, job id, and delivery time. Do not resubmit a pending
 job to force a faster result.
@@ -58,7 +68,8 @@ or unknown. A blank match is an exception, not a rounding error.
 - Do not assume one x402 payment equals one ledger line; group or split as the
   data requires.
 - Treat USDC as the token; native ETH value and other tokens are separate.
-- Round consistently and state the units (USDC atomic vs human decimal).
+- Round consistently and state the units. The JSON summary rounds USDC to 4
+  decimal places; the CSV in the report carries exact 6-decimal amounts.
 
 ## 5. Investigate exceptions
 
@@ -68,7 +79,7 @@ Common causes:
 - The transfer was a test, sweep, or internal transfer, not x402 spend.
 - A refund or incoming transfer offset an outbound charge.
 - The period boundary cut a transfer in half (use a wider window and split).
-- The ledger is partial/truncated; do not treat it as final.
+- A payment went through a smart-account wrapper and wasn't recognised as x402.
 - A duplicate job or double charge; check job ids before assuming double spend.
 
 Escalate material differences to a human with the evidence, not just a total.
@@ -84,8 +95,10 @@ Provide:
 - A short methodology note: reconstructed from chain data at request time; labels
   are estimates; non-x402 transfers are separate unless included.
 
-If a report is needed for auditors, use the signed report, not a spreadsheet
-exported from the API, and keep the job metadata.
+If a report is needed for auditors, give them the signed Markdown report and the
+job metadata, not a spreadsheet exported from the API. The signature proves the
+report came from Anchor unchanged; it does not prove the figures are complete
+or the accounting treatment is correct.
 
 ## 7. Recurring cadence
 
@@ -102,7 +115,7 @@ exported from the API, and keep the job metadata.
   merchant records.
 - Merchant labels are estimates; a disputed label is an investigation, not a fact.
 - x402 spend is not all wallet spending. Non-x402 transfers are excluded unless
-  explicitly included and labeled `other_transfer`.
+  explicitly included and labeled `Other transfer`.
 - The signed report is evidence of the reconstructed activity and anchor, not a
   guarantee that the business classification is correct.
 - Coinbase-specific statement formats change; map fields explicitly and do not
@@ -112,7 +125,7 @@ exported from the API, and keep the job metadata.
 
 See [Track x402 spending](/track-x402-spending/) and
 [Generate a signed expense report](/agent-expense-report/). The
-[generate-expense-report skill](https://skills.sh/hypeprinter007-stack/anchor-agent-skills/generate-expense-report)
+[generate-expense-report skill](https://github.com/hypeprinter007-stack/anchor-agent-skills/tree/main/skills/generate-expense-report)
 encodes the report workflow.
 
 ## Markdown version

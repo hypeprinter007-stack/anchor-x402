@@ -11,8 +11,14 @@ Anyone can claim they produced a document. To make that claim checkable, anchor 
 SHA-256 digest of the exact document, keep the original, and give the digest plus
 the anchor to a verifier who can read the chains without trusting you.
 
+A digest (SHA-256 hash) is a 64-character fingerprint of the file: the same
+bytes always give the same digest, and the digest doesn't reveal the content.
+Anchoring writes it into public Base and Solana transactions, which fixes the
+time it existed.
+
 This guide covers the commitment and the verification. It does not prove authorship
-or truth by itself.
+or truth by itself. Anchoring is paid per call with x402, so you need a wallet
+with a little USDC on Base. [How x402 payments work](/guides/pay-x402-api-node/).
 
 ## 1. Fix the artifact
 
@@ -36,8 +42,11 @@ Or anchor arbitrary JSON and let Anchor hash it:
 { "data": { "document": "..." }, "note": "optional" }
 ```
 
-**$0.005 USDC** on Base, Solana, or Arc; JPYC on Polygon. The response includes a
-Merkle root, Base and Solana transaction hashes, and the anchored timestamp.
+**$0.005 USDC** on Base, Solana, or Arc, or ¥1 in JPYC on Polygon. The response
+includes `merkle_root` (your digest, when you send `hash`), the Base and Solana
+transaction hashes, and the anchored timestamp. Hashing the file yourself and
+sending `hash` is the safer choice: with `data`, Anchor serialises the JSON
+Python-style, and a verifier in another language may get a different digest.
 
 Do not anchor secrets or private content unless the risk is acceptable. The digest
 is public and can be checked by anyone.
@@ -63,9 +72,14 @@ digest with `/v1/attest`:
 - `input_hash` — hash of the input that produced the document.
 - `output_hash` — hash of the document (or the decision payload).
 - `decision` — the exact decision string.
-- `scheme` — eip191 or ed25519.
+- `scheme` and `signature` — your own signature over the record (eip191 or
+  ed25519).
 
-Then verify the receipt with the free `/v1/attest/verify`. That gives you a signed
+Sign the receipt yourself: if you leave the signature out, Anchor's treasury
+signs, but that signature isn't returned yet, so the receipt can't be checked
+later. Then verify the receipt with the free `/v1/attest/verify`
+(see the [decision guide](/guides/prove-an-agent-decision-at-a-specific-time/)
+for the signing code). That gives you a signed
 decision plus an independent commitment. Keep the document, the receipt, and the
 anchor together.
 
@@ -99,7 +113,7 @@ Does not prove:
 See the [proof-of-existence page](/proof-of-existence-api/) for the raw anchor
 request, and the [verify decisions guide](/guides/prove-an-agent-decision-at-a-specific-time/)
 when you need a signed decision as well. The
-[prove-document-existence skill](https://skills.sh/hypeprinter007-stack/anchor-agent-skills/prove-document-existence)
+[prove-document-existence skill](https://github.com/hypeprinter007-stack/anchor-agent-skills/tree/main/skills/prove-document-existence)
 covers the agent-side workflow.
 
 ## Markdown version

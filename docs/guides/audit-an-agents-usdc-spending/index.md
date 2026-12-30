@@ -20,10 +20,22 @@ Anchor offers two levels:
 Use summary for exploration; use the report when you need an artifact someone
 else can verify.
 
+Both read the wallet's USDC transfers on Base directly from the public
+blockchain at request time, so nothing has to be set up in advance. Both are
+paid per call with x402, so you need a wallet with a little USDC on Base and its
+private key in your code. [How x402 payments work](/guides/pay-x402-api-node/).
+
+How payments are recognised: the recipient matches anchor's registry of known
+x402 services, or the transaction calls USDC's `transferWithAuthorization` (the
+method x402 payments settle with) directly. Payments sent through a smart-account
+wallet that wraps that call may be missed, so compare against the wallet's own
+history.
+
 ## 1. Define the scope
 
-- Wallet: the agent's address (and chain, usually Base).
-- Period: start and end in UTC. Be explicit about inclusive/exclusive bounds.
+- Wallet: the agent's `0x` address. Only Base is covered.
+- Period: start and end in UTC, up to 31 days for a summary and 90 days for a
+  report. A plain date like `2026-11-30` as `to` includes that whole day.
 - Direction: outbound spend, inbound revenue, or both.
 - Attribution: x402 only, or all transfers with `include_unfiltered`.
 - Granularity: service, recipient, or day.
@@ -52,20 +64,27 @@ Look for:
 - Total spend and transaction count.
 - Concentration: one service or recipient dominating.
 - Odd timing: spikes at known off-hours or during incidents.
-- `truncated`/partial flags: a partial result is a lower bound, not a total.
+- `totals.identified_pct`: the share matched to a known service. A low number
+  means many payments are grouped as `Unknown recipient`.
+
+If the period has too much activity, the call fails with `422 range_too_active`
+instead of returning a partial total. Split the period and add the results.
 
 ## 3. Get the signed report
 
-`POST /v1/ledger/report` with the same scope plus `format` (`markdown`, `csv`, or
-`both`) and `group_by`. It returns a job id and status URL. Poll the status URL;
-on completion, retrieve the signed report and anchor metadata.
+`POST /v1/ledger/report` with the same scope plus `format` and `group_by`. Keep
+`format` at `both` (the default): the signature and on-chain anchor cover the
+Markdown file, so a CSV-only report can't be checked. It returns a job id and
+status URL. Poll the status URL (free); on completion, retrieve the signed report
+and anchor metadata. See [Generate a signed expense report](/agent-expense-report/).
 
 Practical tips:
 
 - Save the job id and the exact request; reproducibility starts there.
 - Poll with backoff; do not resubmit the paid request while a job is pending.
-- If a job fails, check for refund/partial-payment fields and verify the wallet
-  balance before assuming a refund.
+- If a job fails and you paid in USDC on Base, it is refunded automatically and
+  `refund_tx` shows the transaction. Solana or Arc payments show
+  `refund_pending: "manual"`. Check the wallet before assuming a refund landed.
 - Store the report bytes, the anchor transaction hashes, and the verification
   steps together.
 
@@ -102,7 +121,8 @@ for the facts and the invoice wins for the description of intent.
 
 - Querying the wrong chain or address.
 - Inclusive/exclusive date boundaries double-counting or dropping a transfer.
-- Treating `truncated` data as complete.
+- Missing payments made through a smart-account wrapper; compare totals with the
+  wallet's own history.
 - Resubmitting a failed report job and paying twice.
 - Using a report as proof of intent rather than evidence of movement.
 
@@ -110,7 +130,7 @@ for the facts and the invoice wins for the description of intent.
 
 See [Track x402 spending](/track-x402-spending/) for the summary endpoint and
 [Generate a signed expense report](/agent-expense-report/) for the report. The
-[audit-agent-spending skill](https://skills.sh/hypeprinter007-stack/anchor-agent-skills/audit-agent-spending)
+[audit-agent-spending skill](https://github.com/hypeprinter007-stack/anchor-agent-skills/tree/main/skills/audit-agent-spending)
 encodes the workflow.
 
 ## Markdown version
