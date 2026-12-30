@@ -21,6 +21,7 @@ response, errors, limits, and a link to the matching installable skill.
 
 - [Track x402 spending](/track-x402-spending/) — `/v1/ledger/summary`, $0.01.
 - [Generate a signed expense report](/agent-expense-report/) — `/v1/ledger/report`, $0.35, async.
+- [Agent spending dashboard](/spend-dashboard/) — free sample + open-source local version, with `audit-my-spending`.
 
 ## Proof and verification
 
