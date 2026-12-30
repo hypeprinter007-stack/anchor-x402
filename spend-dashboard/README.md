@@ -1,4 +1,4 @@
-# spend.anchor-x402 — agent spending dashboard
+# anchor-x402 agent spending dashboard
 
 See what your AI agent is spending money on: a public Base wallet's x402 activity,
 grouped by merchant/service, recurring services, daily totals, and exportable

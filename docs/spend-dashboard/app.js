@@ -1,5 +1,5 @@
 /*
- * spend.anchor-x402 dashboard logic.
+ * anchor-x402 spending dashboard logic.
  * Real /v1/ledger/summary shape: totals {usdc,tx_count,...}, groups [{label,usdc,tx_count,...}],
  * daily [{date,usdc,tx_count}]. Report CSV: timestamp,tx_hash,recipient,service_id,
  * service_name,category,amount_usdc,direction.

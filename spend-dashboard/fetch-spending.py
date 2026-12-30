@@ -94,7 +94,7 @@ async def main() -> int:
         r = await http.post(f"{API}/v1/ledger/summary", json=p)
         if r.status_code >= 400:
             print(f"summary failed ({r.status_code}): {r.text[:500]}")
-            print("If this is 422 range_too_active, narrow the window or use --report for a larger range.")
+            print("422 range_too_active: too many transfers in the window; narrow the dates. 422 range_too_long: the summary covers up to 31 days; use --report for up to 90.")
             return 1
         summary = r.json()
     save_json(out / "summary.json", summary)
