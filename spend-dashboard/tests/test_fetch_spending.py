@@ -25,16 +25,17 @@ class Resp:
 
 
 class Http:
-    def __init__(self, summary, job, statuses):
+    def __init__(self, summary, job, statuses, summary_status=200):
         self.summary = summary
         self.job = job
         self.statuses = list(statuses)
+        self.summary_status = summary_status
         self.posts = []
 
     async def post(self, url, json=None):
         self.posts.append((url, json))
         if url.endswith("/v1/ledger/summary"):
-            return Resp(200, self.summary)
+            return Resp(self.summary_status, self.summary)
         if url.endswith("/v1/ledger/report"):
             return Resp(200, self.job)
         raise AssertionError(url)
@@ -51,7 +52,7 @@ class Ctx:
         return False
 
 
-def run(tmp, statuses, summary=None, job=None):
+def run(tmp, statuses, summary=None, job=None, summary_status=200):
     summary = summary or {
         "wallet": "0xabc", "chain": "base",
         "range": {"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"},
@@ -71,7 +72,7 @@ def run(tmp, statuses, summary=None, job=None):
     }
     statuses = list(statuses) or [{"status": "DELIVERED", "deliverable": deliverable}]
 
-    http = Http(summary, job, statuses)
+    http = Http(summary, job, statuses, summary_status)
     fp.paid_client = lambda: object()
     fp.x402HttpxClient = lambda client: Ctx(http)
     fp.httpx = type("H", (), {"get": staticmethod(lambda url, timeout=30: Resp(200, statuses.pop(0)))})
@@ -117,6 +118,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         code, _, _ = run(tmp, [{"status": "FAILED", "error": "range_too_active", "refund_tx": "0xrefund"}])
         check("FAILED exits 2", code == 2, code)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        code, _, _ = run(tmp, [], summary_status=422)
+        check("422 summary exits 1", code == 1, code)
+        check("no summary.json on 422", not (Path(tmp) / "summary.json").exists())
 
     print()
     if failures:
