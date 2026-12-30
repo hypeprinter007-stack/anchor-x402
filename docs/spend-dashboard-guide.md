@@ -60,8 +60,7 @@ Key points:
 - Categories are `groups[]` with `label`, `usdc`, `tx_count`, and optional
   `recipient`/`service_id`.
 - Daily is `daily[]` with `date`, `usdc`, `tx_count`.
-- `granularity` is `day`, or `week` when the range exceeds 90 days and the daily
-  series is rolled up to Mondays. That is a display rollup, not a range limit.
+- `granularity` is `day` for the sync endpoint (the summary is capped at 31 days).
 
 ## Real report CSV format
 
@@ -80,8 +79,6 @@ is a decimal string; `timestamp` is an ISO timestamp, not a `date` column.
 
 - **Summary sync cap: 31 days.** A longer range returns `422
   range_too_long`/`range_too_active`; use the async report for larger ranges.
-  (The internal daily rollup can use 90 days for display, but the sync endpoint
-  is capped at 31.)
 - **No partial/lower-bound summary.** A successful summary is the reconstructed
   result for the scanned transfers. A busy range fails with `422
   range_too_active`; it does not return a truncated result. Do not describe a
