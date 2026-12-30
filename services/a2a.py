@@ -795,12 +795,15 @@ SIGNATURE_FIELDS = ("digest", "signature", "signature_algorithm", "key_id", "sig
 
 
 def _public_key_for(key_id: str) -> tuple[Ed25519PublicKey | None, str]:
-    """Return the active issuer key for key_id, and why it could not be used."""
+    """Return the issuer key for key_id and its status ("active", "retired", ...).
+
+    A retired key is still returned so the signature is checked and reported
+    truthfully; the caller decides that only an active key counts as verified.
+    """
     for entry in our_keys():
         if entry.get("key_id") != key_id:
             continue
-        if entry.get("status", "active") != "active":
-            return None, "retired"
+        status = str(entry.get("status", "active"))
         der = entry.get("public_key_der_base64") or ""
         try:
             key = load_der_public_key(base64.b64decode(der))
@@ -808,7 +811,7 @@ def _public_key_for(key_id: str) -> tuple[Ed25519PublicKey | None, str]:
             return None, "unreadable"
         if not isinstance(key, Ed25519PublicKey):
             return None, "not_ed25519"
-        return key, "active"
+        return key, status
     return None, "unknown"
 
 
@@ -858,7 +861,9 @@ def public_receipt_manifest(exchange_id: str) -> dict[str, Any] | None:
             "signature_ok": signature_ok,
             "key_status": key_status,
             "anchor_present": anchor is not None,
-            "verified": bool(digest_ok and signature_ok),
+            # A retired key is revoked (see the agent card), so a good signature
+            # under it is reported but not counted as verified.
+            "verified": bool(digest_ok and signature_ok and key_status == "active"),
         },
         "anchor": anchor,
         "issuer": {

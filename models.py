@@ -137,6 +137,14 @@ class AttestResponse(BaseModel):
         default="caller",
         description='"caller" (you supplied the signature) or "treasury" (hosted-signer mode).',
     )
+    scheme: Literal["eip191", "ed25519"] | None = Field(
+        default=None,
+        description="Signature scheme, to pass to /v1/attest/verify.",
+    )
+    signature: str | None = Field(
+        default=None,
+        description="The signature over the attest message (yours, or the treasury's in hosted-signer mode), to pass to /v1/attest/verify.",
+    )
     verify_url: str | None = Field(
         default=None,
         description="Free endpoint a relying party POSTs this receipt to for independent re-verification.",

@@ -75,9 +75,9 @@ digest with `/v1/attest`:
 - `scheme` and `signature` — your own signature over the record (eip191 or
   ed25519).
 
-Sign the receipt yourself: if you leave the signature out, Anchor's treasury
-signs, but that signature isn't returned yet, so the receipt can't be checked
-later. Then verify the receipt with the free `/v1/attest/verify`
+If you leave the signature out, Anchor's treasury signs instead; the response
+returns the `scheme` and `signature` either way. Sign it yourself when the
+receipt should show that your key approved the decision. Then verify the receipt with the free `/v1/attest/verify`
 (see the [decision guide](/guides/prove-an-agent-decision-at-a-specific-time/)
 for the signing code). That gives you a signed
 decision plus an independent commitment. Keep the document, the receipt, and the

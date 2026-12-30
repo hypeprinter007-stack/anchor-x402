@@ -59,17 +59,18 @@ the receipt no longer covers the decision you are defending.
 checks the signature, then anchors the Merkle root (a combined fingerprint of
 the three fields) on Base and Solana.
 
-The response includes `merkle_root`, the recovered `signer`, `signed_at`, and
-the Base and Solana transactions. It does not echo your signature, so keep it
-together with the response: you need the hashes, decision, scheme, signature and
-`base.tx` to verify later.
+The response includes `merkle_root`, the recovered `signer`, `scheme`,
+`signature`, `signed_at`, and the Base and Solana transactions. Keep it together
+with the hashes and decision: verifying later needs the hashes, decision,
+scheme, signature and `base.tx`.
 
 **$0.01 USDC** on Base, Solana, or Arc, or ¥2 in JPYC on Polygon.
 
 If you leave out `scheme` and `signature`, Anchor's treasury key signs instead
-(`signed_by: "treasury"`). That is convenient for agents without a key, but the
-treasury signature isn't returned yet, so such a receipt can't be re-checked
-with `/v1/attest/verify`. Sign it yourself if a third party needs to verify it.
+(`signed_by: "treasury"`) and the response returns that signature. That is
+convenient for agents without a key, but the receipt then shows Anchor approved
+the record, not your agent. Sign it yourself when the signer's identity
+matters.
 
 ```python
 import asyncio, hashlib, os

@@ -9,9 +9,6 @@ permalink: /verify-proofs/
 
 > **The loop:** Agent A pays for proof → A shares a verification URL → Agent B verifies it free → B discovers Anchor → B creates its own proof.
 
-> **Status:** these pages are not live yet. They go live with the next API
-> deploy; until then the URLs below return 404.
-
 `https://api.anchor-x402.com/r/{exchange_id}` is a public, free verification
 page for agent-to-agent (A2A) receipts. It does not require a wallet, a payment,
 or an account. It returns only what is needed to check the receipt: issuer

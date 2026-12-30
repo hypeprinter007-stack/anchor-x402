@@ -92,6 +92,15 @@ def _run() -> int:
     m4 = svc.public_receipt_manifest(signed["exchange_id"])
     check("unknown key is not verified", m4["verification"]["verified"] is False)
 
+    # Retired (revoked) key: the signature is still checked and reported as
+    # good, but the receipt does not count as verified.
+    signed["key_id"] = KEY_ID
+    svc.our_keys = lambda: [{"key_id": KEY_ID, "public_key_der_base64": _PUB_B64, "status": "retired"}]
+    m5 = svc.public_receipt_manifest(signed["exchange_id"])
+    check("retired key: signature still checked", m5["verification"]["signature_ok"] is True)
+    check("retired key: status reported", m5["verification"]["key_status"] == "retired")
+    check("retired key is not verified", m5["verification"]["verified"] is False)
+
     print()
     if failures:
         print(f"{len(failures)} failure(s): {failures}")

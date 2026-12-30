@@ -2068,7 +2068,7 @@ def _receipt_page(manifest: dict | None, exchange_id: str) -> str:
 <title>Receipt not found — anchor-x402</title>
 <style>body{{font:16px/1.5 system-ui;margin:3rem auto;max-width:44rem;padding:0 1rem}}code{{background:#f4f4f4;padding:.1rem .3rem}}</style>
 </head><body><h1>Receipt not found</h1><p>That receipt id is unknown, expired, or malformed.</p>
-<p><a href="/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p></body></html>"""
+<p><a href="https://anchor-x402.com/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p></body></html>"""
 
     r = manifest["receipt"]
     v = manifest["verification"]
@@ -2095,7 +2095,7 @@ def _receipt_page(manifest: dict | None, exchange_id: str) -> str:
 <meta name="description" content="Independently verify an anchor-x402 agent-to-agent receipt. Free, no wallet, no private contents.">
 <style>body{{font:16px/1.55 system-ui;margin:0 auto;max-width:48rem;padding:2rem 1rem;color:#1f2328}}h1{{font-size:1.5rem}}table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border:1px solid #d0d7de;padding:.45rem .6rem;text-align:left;vertical-align:top}}th{{background:#f6f8fa}}code,.mono{{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;word-break:break-all}} .badge{{display:inline-block;padding:.15rem .5rem;border-radius:999px;color:#fff;background:{color};font-weight:600}} .note{{background:#fff8c5;border:1px solid #d4a72c;padding:.75rem 1rem;border-radius:6px}} .muted{{color:#59636e}} a{{color:#0969da}}</style>
 </head><body>
-<p><a href="/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p>
+<p><a href="https://anchor-x402.com/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p>
 <h1>Receipt verification</h1>
 <p><span class="badge">{e(badge)}</span> <span class="muted">free to verify · no wallet required</span></p>
 <table>
@@ -2201,11 +2201,11 @@ def attest(req: AttestRequest) -> AttestResponse:
     # it and the treasury signs — for wallet-less agents (e.g. calling over MCP).
     if req.signature is None:
         try:
-            _, recovered = attest_svc.sign_with_treasury(req.input_hash, req.output_hash, req.decision)
+            signature, recovered = attest_svc.sign_with_treasury(req.input_hash, req.output_hash, req.decision)
         except Exception as e:
             logging.getLogger("attest").exception("treasury sign failed")
             raise HTTPException(status_code=502, detail=f"sign failed: {type(e).__name__}: {e}")
-        signed_by = "treasury"
+        signed_by, scheme = "treasury", "eip191"
     else:
         ok, recovered = attest_svc.verify(
             scheme=req.scheme or "eip191",
@@ -2217,7 +2217,7 @@ def attest(req: AttestRequest) -> AttestResponse:
         )
         if not ok:
             raise HTTPException(status_code=400, detail="signature verification failed")
-        signed_by = "caller"
+        signed_by, scheme, signature = "caller", req.scheme or "eip191", req.signature
 
     merkle_root = attest_svc.attest_merkle_root(req.input_hash, req.output_hash, req.decision)
     started = int(time.time())
@@ -2243,6 +2243,8 @@ def attest(req: AttestRequest) -> AttestResponse:
         signer_verified=True,
         signer=recovered,
         signed_by=signed_by,
+        scheme=scheme,
+        signature=signature,
         base=base_anchor,
         solana=solana_anchor,
         decision=req.decision,

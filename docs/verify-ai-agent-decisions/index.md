@@ -69,11 +69,12 @@ output=<output_hash>
 decision=<decision>
 ```
 
-**Which receipts can be verified:** ones where the signer supplied the
-signature when the receipt was created (`signed_by: "caller"`). If the receipt
-was created without a signature, Anchor's treasury signed it
-(`signed_by: "treasury"`), but that signature isn't returned yet, so the
-receipt can't be checked here.
+**Where the fields come from:** the `/v1/attest` response returns `scheme`,
+`signature` and `base.tx` alongside the hashes and decision you sent. That holds
+whether the caller signed (`signed_by: "caller"`) or Anchor's treasury signed
+because no signature was supplied (`signed_by: "treasury"`). Receipts created
+before 2026-12-30 don't include the treasury signature and can't be checked
+here.
 
 **Free.** No wallet, no payment, no signature required from you.
 

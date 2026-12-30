@@ -143,16 +143,31 @@ def test_attest():
     # Neutralize the chain + key so we test control flow, not settlement.
     app.anchor_svc.anchor_dual_chain = lambda root: {"base_tx": "0x" + "aa" * 32, "solana_tx": ""}
 
-    # Hosted-signer mode: no signature supplied → treasury signs.
-    app.attest_svc.sign_with_treasury = lambda i, o, d: ("0x" + "bb" * 65, "0xTREASURY")
+    # Hosted-signer round trip: the response must carry what /v1/attest/verify
+    # needs, and the real verifier must accept it.
+    from eth_account import Account
+    from eth_account.messages import encode_defunct
+    real_verify = app.attest_svc.verify
+    acct = Account.create()
+
+    def fake_treasury(i, o, d):
+        sig = acct.sign_message(encode_defunct(app.attest_svc.build_message(i, o, d))).signature.hex()
+        return ("0x" + sig.removeprefix("0x"), acct.address)
+
+    app.attest_svc.sign_with_treasury = fake_treasury
     r = app.attest(AttestRequest(input_hash="a" * 64, output_hash="b" * 64, decision="APPROVED"))
-    ok("hosted-sign → signed_by treasury", r.signed_by == "treasury" and r.signer == "0xTREASURY")
+    ok("hosted-sign → signed_by treasury", r.signed_by == "treasury" and r.signer == acct.address)
     ok("hosted-sign → verify_url present", bool(r.verify_url))
+    ok("hosted-sign → scheme + signature returned", r.scheme == "eip191" and bool(r.signature))
+    sig_ok, signer = real_verify(scheme=r.scheme, input_hash="a" * 64, output_hash="b" * 64,
+                                 decision="APPROVED", signature=r.signature)
+    ok("hosted-sign → returned signature verifies", sig_ok and signer == acct.address)
 
     # Bring-your-own valid signature.
     app.attest_svc.verify = lambda **kw: (True, "0xCALLER")
     r = app.attest(AttestRequest(input_hash="a" * 64, output_hash="b" * 64, decision="X", scheme="eip191", signature="0xdead"))
     ok("byo-sign valid → signed_by caller", r.signed_by == "caller" and r.signer == "0xCALLER")
+    ok("byo-sign → caller signature echoed", r.scheme == "eip191" and r.signature == "0xdead")
 
     # Bring-your-own invalid signature → 400, never anchors.
     app.attest_svc.verify = lambda **kw: (False, "")
