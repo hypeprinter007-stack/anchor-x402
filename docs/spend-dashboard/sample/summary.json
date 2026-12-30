@@ -1,0 +1,85 @@
+{
+  "wallet": "0x1111111111111111111111111111111111111111",
+  "chain": "base",
+  "range": {
+    "from": "2026-11-01T00:00:00Z",
+    "to": "2026-12-01T00:00:00Z"
+  },
+  "direction": "outbound",
+  "totals": {
+    "usdc": "128.420000",
+    "tx_count": 87,
+    "unique_recipients": 23,
+    "identified_pct": 82.4
+  },
+  "groups": [
+    {
+      "label": "x402 screen fees",
+      "recipient": "0x1111111111111111111111111111111111111111",
+      "service_id": "screen",
+      "usdc": "31.200000",
+      "tx_count": 41,
+      "avg_call_price": "0.760976",
+      "first_tx": "2026-11-03T00:00:00Z",
+      "last_tx": "2026-11-29T00:00:00Z"
+    },
+    {
+      "label": "model inference",
+      "recipient": "0x2222222222222222222222222222222222222222",
+      "service_id": "inference",
+      "usdc": "58.750000",
+      "tx_count": 22,
+      "avg_call_price": "2.670455",
+      "first_tx": "2026-11-07T00:00:00Z",
+      "last_tx": "2026-11-24T00:00:00Z"
+    },
+    {
+      "label": "data oracle",
+      "recipient": "0x3333333333333333333333333333333333333333",
+      "service_id": "oracle",
+      "usdc": "24.100000",
+      "tx_count": 14,
+      "avg_call_price": "1.721429",
+      "first_tx": "2026-11-12T00:00:00Z",
+      "last_tx": "2026-11-24T00:00:00Z"
+    },
+    {
+      "label": "merchant demo checkout",
+      "recipient": "0x4444444444444444444444444444444444444444",
+      "service_id": null,
+      "usdc": "9.400000",
+      "tx_count": 6,
+      "avg_call_price": "1.566667",
+      "first_tx": "2026-11-18T00:00:00Z",
+      "last_tx": "2026-11-30T00:00:00Z"
+    },
+    {
+      "label": "Other transfer",
+      "recipient": "0x5555555555555555555555555555555555555555",
+      "service_id": null,
+      "usdc": "4.970000",
+      "tx_count": 4,
+      "avg_call_price": "1.242500",
+      "first_tx": "2026-11-05T00:00:00Z",
+      "last_tx": "2026-11-27T00:00:00Z"
+    }
+  ],
+  "daily": [
+    { "date": "2026-11-01", "usdc": "10.000000", "tx_count": 4 },
+    { "date": "2026-11-03", "usdc": "6.100000", "tx_count": 3 },
+    { "date": "2026-11-05", "usdc": "8.000000", "tx_count": 2 },
+    { "date": "2026-11-07", "usdc": "18.400000", "tx_count": 7 },
+    { "date": "2026-11-09", "usdc": "12.500000", "tx_count": 5 },
+    { "date": "2026-11-12", "usdc": "22.750000", "tx_count": 9 },
+    { "date": "2026-11-15", "usdc": "8.370000", "tx_count": 4 },
+    { "date": "2026-11-18", "usdc": "9.800000", "tx_count": 5 },
+    { "date": "2026-11-21", "usdc": "6.000000", "tx_count": 3 },
+    { "date": "2026-11-24", "usdc": "14.200000", "tx_count": 8 },
+    { "date": "2026-11-27", "usdc": "7.300000", "tx_count": 3 },
+    { "date": "2026-11-29", "usdc": "5.100000", "tx_count": 2 },
+    { "date": "2026-11-30", "usdc": "8.000000", "tx_count": 3 }
+  ],
+  "granularity": "day",
+  "registry_version": "2026-12-01",
+  "spec_version": "1.0"
+}

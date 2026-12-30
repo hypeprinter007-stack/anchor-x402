@@ -1,0 +1,47 @@
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../docs/spend-dashboard");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".csv": "text/csv" };
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    const file = path.join(root, rel === "/" ? "index.html" : rel);
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
+    res.end(body);
+  } catch {
+    res.writeHead(404); res.end("not found");
+  }
+});
+await new Promise(r => server.listen(8791, r));
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const errors = [];
+page.on("pageerror", e => errors.push(String(e)));
+
+await page.goto("http://127.0.0.1:8791/", { waitUntil: "networkidle" });
+await page.click("#sample");
+await page.waitForFunction(() => document.body.innerText.includes("128.42"));
+const text = await page.locator("body").innerText();
+if (!text.includes("x402 screen fees")) throw new Error("missing group label");
+if (!text.includes("Other transfer")) throw new Error("missing Other transfer label");
+if (!text.includes("model inference")) throw new Error("missing daily/group label");
+if (errors.length) throw new Error("page errors: " + errors.join("; "));
+
+// Load a real-format CSV with an escaped-looking label and check it renders as text.
+const csv = "timestamp,tx_hash,recipient,service_id,service_name,category,amount_usdc,direction\n" +
+  "2026-11-01T00:00:00Z,0x1,0xabc,,evil <img src=x onerror=alert(1)>,x402,1.00,outbound\n";
+await page.setInputFiles("#file", { name: "real.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+await page.waitForFunction(() => document.body.innerText.includes("evil <img src=x"));
+const txt2 = await page.locator("body").innerText();
+if (!txt2.includes("evil <img src=x")) throw new Error("escaped label not shown");
+
+console.log("ok dashboard UI: real-format sample + CSV + escaped labels");
+await browser.close();
+server.close();

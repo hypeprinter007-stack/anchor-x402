@@ -1,81 +1,77 @@
-# spend.anchor-x402 — open-source agent spending dashboard
+# spend.anchor-x402 — agent spending dashboard
 
 See what your AI agent is spending money on: a public Base wallet's x402 activity,
 grouped by merchant/service, recurring services, daily totals, and exportable
 records.
 
-This repository contains:
+## Layout
 
-    index.html              static dashboard (sample + local export loader)
-    fetch-spending.py       local paid API client: summary and signed report
-    sample/                 synthetic sample dashboard data
-    requirements.txt        Python dependencies for fetch-spending.py
+    docs/spend-dashboard/              static dashboard: index.html, app.js,
+                                      styles.css, sample/summary.json,
+                                      sample/transactions.csv
+    spend-dashboard/fetch-spending.py  local paid API client
+    spend-dashboard/requirements.txt   dependencies for the client
 
-The hosted sample is spend.anchor-x402.com when deployed. The open-source local
-version is the supported, auditable way to read your own wallet: it runs on your
-machine, uses your own x402 wallet, and does not send your data to Anchor beyond
-the public wallet and period you request.
+The dashboard is static and served from GitHub Pages at `/spend-dashboard/` under
+anchor-x402.com. It never holds a key. Live reads run locally with your own key.
 
-## Quick start (sample)
-
-    open index.html
-
-The dashboard loads a synthetic sample. It is labeled SAMPLE and is not a live
-wallet.
-
-## Local live version
-
-The ledger calls are pay-per-call:
-
-    $0.01  POST /v1/ledger/summary   categorized totals, grouped by service,
-                                     recipient, or day
-    $0.35  POST /v1/ledger/report    async signed, anchored Markdown/CSV report
-
-You need a Base wallet/key that can make x402 payments. The script does not ask
-for a key in the browser and does not store one:
+## Local workflow
 
     python3 -m venv .venv
     . .venv/bin/activate
-    pip install -r requirements.txt
+    pip install -r spend-dashboard/requirements.txt
     export BASE_PRIVATE_KEY=0xyour_private_key
-    python fetch-spending.py --wallet 0xYourBaseWallet --outdir out
-    python fetch-spending.py --wallet 0xYourBaseWallet --report
+    python spend-dashboard/fetch-spending.py --wallet 0xYourBaseWallet --outdir out
+    python spend-dashboard/fetch-spending.py --wallet 0xYourBaseWallet --report
 
-Then open `index.html` and load `out/summary.json`, or `out/report.csv` for
-transaction-level rows. `fetch-spending.py --report` polls the job, downloads the
-Markdown/CSV, and prints the SHA-256, signer, and anchor links.
+Then load `out/summary.json` (or `out/report.csv`) in the dashboard. Serve the
+dashboard over HTTP for the sample to load:
 
-## What it does
+    cd docs/spend-dashboard
+    python3 -m http.server 8080
 
-- Enter a public Base wallet and a period (default last 30 days).
-- See spending by merchant/service or recipient.
-- Identify recurring services from transaction rows.
-- Track daily spending.
-- Export summary JSON or category CSV.
-- Generate a signed, anchored expense report through the paid report job.
+## Real output shapes
 
-## Privacy and safety
+Summary (`/v1/ledger/summary`, $0.01):
 
-- Only a public wallet address and date range are sent for a ledger read.
-- The dashboard is static; no keys, wallet connection, or account are required
-  to view the sample or load a local export.
-- Live calls are paid and use your own key in your local environment. Keep the
-  key in a secret manager; do not commit it.
-- Merchant labels are estimates. Verify a disputed charge against the underlying
-  transfer.
-- x402 spend is not all wallet spending; use `include_unfiltered` only when you
-  want non-x402 transfers labeled `other_transfer`.
-- The report URL is unguessable but not private; anyone with the link can open
-  it. Reports are retained for 12 months.
+    totals: { usdc, tx_count, unique_recipients, identified_pct, ... }
+    groups: [{ label, recipient, service_id, usdc, tx_count, avg_call_price,
+               first_tx, last_tx }]
+    daily:  [{ date, usdc, tx_count }]
+    range:  { from, to }
+    direction, granularity, registry_version, spec_version
 
-## Limits
+There is no top-level `total_usdc`, `count`, or `truncated`.
 
-- Summary is reconstructed from chain data at request time; it may be partial or
-  truncated. Treat truncated output as a lower bound.
-- Sync summary caps at 90 days; longer ranges need the async report.
-- Reports fail above ~25,000 transfers in the range; failed jobs may be refunded
-  automatically (Base) or require manual refund (Solana/Arc).
-- This is not accounting, tax, or legal advice.
+Report CSV (`/v1/ledger/report` deliverable):
+
+    timestamp,tx_hash,recipient,service_id,service_name,category,amount_usdc,direction
+
+`timestamp` is ISO; there is no `date` column. `service_name` is the registry
+label. When it is empty, the dashboard labels x402 rows `Unknown recipient` and
+everything else `Other transfer` (capitalized).
+
+## Limits and failure modes
+
+- Summary sync is capped at **31 days**. A longer range returns 422
+  (`range_too_long`/`range_too_active`); use the async report.
+- A busy range returns `422 range_too_active`. It does not return a partial or
+  truncated summary. Treat a 422 as a failure, not a lower bound.
+- Labels are estimates. Verify a disputed charge against the transaction.
+- x402 spend is not all wallet spending. `include_unfiltered: true` adds
+  non-x402 transfers labeled `Other transfer`.
+- Use `--format both` or `markdown` for a report with SHA-256/signature/anchor.
+  CSV-only is data; it does not give the same checkable report artifact.
+- Report jobs can fail above roughly 25,000 transfers. Failed Base jobs may be
+  refunded automatically; Solana/Arc may show `refund_pending: "manual"` and need
+  a manual refund. Verify the refund.
+
+## Privacy
+
+Only a public wallet and period are sent for a ledger read. The dashboard is
+static; no keys or accounts. The script uses your key locally and does not store
+it. Report URLs are unguessable but public to anyone with the link, retained
+about 12 months.
 
 ## License
 

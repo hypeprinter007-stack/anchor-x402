@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import sys
+import time
 import urllib.request
 
 import httpx
@@ -87,41 +88,64 @@ async def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     p = payload(args)
 
-    with paid_client() as client:
+    client = paid_client()
+
+    async with x402HttpxClient(client) as http:
+        r = await http.post(f"{API}/v1/ledger/summary", json=p)
+        if r.status_code >= 400:
+            print(f"summary failed ({r.status_code}): {r.text[:500]}")
+            print("If this is 422 range_too_active, narrow the window or use --report for a larger range.")
+            return 1
+        summary = r.json()
+    save_json(out / "summary.json", summary)
+
+    if args.report:
+        if args.format == "csv":
+            print("note: CSV-only is data. Request --format both (or markdown) when you need the hash/signature/anchor you can verify.")
+
         async with x402HttpxClient(client) as http:
-            r = await http.post(f"{API}/v1/ledger/summary", json=p)
-            r.raise_for_status()
-            summary = r.json()
-        save_json(out / "summary.json", summary)
-
-        if args.report:
             r = await http.post(f"{API}/v1/ledger/report", json={**p, "format": args.format})
-            r.raise_for_status()
+            if r.status_code >= 400:
+                print(f"report request failed ({r.status_code}): {r.text[:500]}")
+                return 1
             job = r.json()
-            print(f"report job {job['job_id']} accepted; eta {job.get('eta_seconds', 120)}s")
-            status = {}
-            for _ in range(120):
-                st = httpx.get(job["status_url"], timeout=30).json()
-                status = st
-                if st.get("status") in ("DELIVERED", "FAILED"):
-                    break
-                import time
-                time.sleep(2)
-            if status.get("status") != "DELIVERED":
-                print(f"report not delivered: {status.get('status')} {status.get('error') or ''}")
-                return 2
-            d = status.get("deliverable") or {}
-            save_json(out / "report-status.json", status)
-            if d.get("report_csv_url"):
-                download(d["report_csv_url"], out / "report.csv")
-            if d.get("report_markdown_url"):
-                download(d["report_markdown_url"], out / "report.md")
-            if d.get("report_sha256"):
-                print(f"report sha256: {d['report_sha256']}")
-            print(f"signature signer: {(d.get('signature') or {}).get('signer')}")
-            print(f"anchor: base={(d.get('anchor') or {}).get('base_tx')} solana={(d.get('anchor') or {}).get('solana_tx')}")
 
-    print(f"\nOpen index.html in {out.resolve()} or point the dashboard at summary.json / report.csv.")
+        print(f"report job {job['job_id']} accepted; eta {job.get('eta_seconds', 120)}s")
+        status = {}
+        deadline = time.time() + 300
+        unknown_streak = 0
+        while time.time() < deadline:
+            st = httpx.get(job["status_url"], timeout=30).json()
+            status = st
+            state = st.get("status")
+            if state in ("DELIVERED", "FAILED"):
+                break
+            unknown_streak = unknown_streak + 1 if state == "UNKNOWN" else 0
+            if unknown_streak >= 10:
+                print("report status stayed UNKNOWN; refusing to guess. Preserve the job id and check manually.")
+                break
+            time.sleep(2)
+
+        if status.get("status") != "DELIVERED":
+            print(f"report not delivered: {status.get('status')} {status.get('error') or ''}")
+            if status.get("refund_tx"):
+                print(f"refund_tx: {status['refund_tx']}")
+            if status.get("refund_pending"):
+                print(f"refund_pending: {status['refund_pending']} (verify; do not assume)")
+            return 2
+
+        d = status.get("deliverable") or {}
+        save_json(out / "report-status.json", status)
+        if d.get("report_csv_url"):
+            download(d["report_csv_url"], out / "report.csv")
+        if d.get("report_markdown_url"):
+            download(d["report_markdown_url"], out / "report.md")
+        if d.get("report_sha256"):
+            print(f"report sha256: {d['report_sha256']}")
+        print(f"signature signer: {(d.get('signature') or {}).get('signer')}")
+        print(f"anchor: base={(d.get('anchor') or {}).get('base_tx')} solana={(d.get('anchor') or {}).get('solana_tx')}")
+
+    print(f"\nExport written to {out.resolve()}. Load summary.json / report.csv in the dashboard.")
     return 0
 
 

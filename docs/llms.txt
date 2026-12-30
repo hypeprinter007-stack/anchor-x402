@@ -26,7 +26,7 @@ anchor-x402 exposes 18 stateless services on AWS Lambda + FastAPI. Each endpoint
 Task-oriented pages with the exact question, endpoint, price, Python/TypeScript examples, example responses, schemas/errors, limits, and skill links:
 
 - [Screen a wallet](https://anchor-x402.com/screen-wallet/) · [x402 sanctions screening](https://anchor-x402.com/x402-sanctions-screening/) · [Wallet risk API](https://anchor-x402.com/wallet-risk-api/)
-- [Track x402 spending](https://anchor-x402.com/track-x402-spending/) · [Signed expense report](https://anchor-x402.com/agent-expense-report/) · [Agent spending dashboard](https://anchor-x402.com/spend-dashboard/)
+- [Track x402 spending](https://anchor-x402.com/track-x402-spending/) · [Signed expense report](https://anchor-x402.com/agent-expense-report/) · [Agent spending dashboard](https://anchor-x402.com/spend-dashboard/) · [dashboard guide](https://anchor-x402.com/spend-dashboard-guide/)
 - [Proof of existence](https://anchor-x402.com/proof-of-existence-api/) · [Verify agent decisions](https://anchor-x402.com/verify-ai-agent-decisions/) · [Decode transactions](https://anchor-x402.com/decode-evm-transaction/) · [Verifiable randomness](https://anchor-x402.com/verifiable-randomness-api/) · [Resolve names](https://anchor-x402.com/ens-resolution-api/)
 - [Receipts as a distribution channel](https://anchor-x402.com/verify-proofs/)
 - [All task pages](https://anchor-x402.com/tasks/)
