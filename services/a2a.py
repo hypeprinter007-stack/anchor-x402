@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
@@ -781,6 +782,109 @@ def put_receipt(exchange_id: str, receipt: dict[str, Any], ttl_s: int) -> dict[s
 
 def get_receipt(exchange_id: str) -> dict[str, Any] | None:
     return _get(f"receipt#{exchange_id}")
+
+
+# Fields that were inside the signed payload. Everything else in a stored receipt
+# (anchor, or future transport metadata) stays outside the signed bytes.
+RECEIPT_CORE_FIELDS = (
+    "type", "exchange_id", "peer", "peer_key_id", "skill", "price_usd",
+    "quote_digest", "quoted_at", "receipted_at", "peer_asserted_settlement",
+    "proves", "does_not_prove",
+)
+SIGNATURE_FIELDS = ("digest", "signature", "signature_algorithm", "key_id", "signed")
+
+
+def _public_key_for(key_id: str) -> tuple[Ed25519PublicKey | None, str]:
+    """Return the active issuer key for key_id, and why it could not be used."""
+    for entry in our_keys():
+        if entry.get("key_id") != key_id:
+            continue
+        if entry.get("status", "active") != "active":
+            return None, "retired"
+        der = entry.get("public_key_der_base64") or ""
+        try:
+            key = load_der_public_key(base64.b64decode(der))
+        except Exception:
+            return None, "unreadable"
+        if not isinstance(key, Ed25519PublicKey):
+            return None, "not_ed25519"
+        return key, "active"
+    return None, "unknown"
+
+
+def public_receipt_manifest(exchange_id: str) -> dict[str, Any] | None:
+    """Build a privacy-safe verification manifest for an A2A receipt.
+
+    Only fields that were in the signed payload plus the signature metadata are
+    returned; the anchor proof is attached as a sibling. No document contents,
+    wallet histories, or report data are included. If the signature does not
+    verify, the manifest still says so rather than refusing to serve the id.
+    """
+    exchange_id = clean_exchange_id(exchange_id)
+    receipt = get_receipt(exchange_id)
+    if receipt is None:
+        return None
+
+    core = {k: receipt[k] for k in RECEIPT_CORE_FIELDS if k in receipt}
+    digest_ok = False
+    try:
+        digest_ok = hmac.compare_digest(digest_of(core), receipt.get("digest", ""))
+    except Exception:
+        digest_ok = False
+
+    signature_ok = False
+    key_status = "unknown"
+    if digest_ok and receipt.get("signed"):
+        key, key_status = _public_key_for(receipt.get("key_id", ""))
+        if key is not None:
+            try:
+                key.verify(
+                    base64.b64decode(receipt.get("signature", "")),
+                    receipt["digest"].encode("ascii"),
+                )
+                signature_ok = True
+            except Exception:
+                signature_ok = False
+
+    anchor = get_anchored(receipt.get("digest", ""))
+    return {
+        "type": "anchor-x402.receipt-verification.v1",
+        "receipt": {
+            **core,
+            **{k: receipt.get(k) for k in SIGNATURE_FIELDS},
+        },
+        "verification": {
+            "digest_ok": digest_ok,
+            "signature_ok": signature_ok,
+            "key_status": key_status,
+            "anchor_present": anchor is not None,
+            "verified": bool(digest_ok and signature_ok),
+        },
+        "anchor": anchor,
+        "issuer": {
+            "name": "anchor-x402",
+            "url": "https://anchor-x402.com",
+            "api": os.getenv("PUBLIC_BASE_URL", "https://api.anchor-x402.com"),
+            "key_id": receipt.get("key_id"),
+        },
+        "instructions": (
+            "Recompute SHA-256 over the canonical JSON of the receipt fields above "
+            "with signature_algorithm/key_id/signature/digest/signed removed, compare "
+            "to receipt.digest, and verify receipt.signature (Ed25519, raw signature "
+            "over the ASCII digest) with the issuer key named by receipt.key_id. "
+            "Then check the anchor proof on Base and Solana independently."
+        ),
+        "create_your_own": {
+            "attest": "https://api.anchor-x402.com/v1/attest",
+            "anchor": "https://api.anchor-x402.com/v1/anchor",
+            "a2a": "https://api.anchor-x402.com/v1/a2a",
+        },
+        "privacy": (
+            "Returns the signed receipt manifest and, if one has been published, its "
+            "anchor proof. It does not return document contents, wallet histories, "
+            "or confidential report data. Receipt records expire with their TTL."
+        ),
+    }
 
 
 def list_receipts() -> list[dict[str, Any]]:

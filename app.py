@@ -2056,6 +2056,104 @@ app.add_middleware(
 )
 
 
+def _receipt_page(manifest: dict | None, exchange_id: str) -> str:
+    import html as _html
+
+    def e(v: Any) -> str:
+        return _html.escape(str(v), quote=True)
+
+    if manifest is None:
+        return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Receipt not found — anchor-x402</title>
+<style>body{{font:16px/1.5 system-ui;margin:3rem auto;max-width:44rem;padding:0 1rem}}code{{background:#f4f4f4;padding:.1rem .3rem}}</style>
+</head><body><h1>Receipt not found</h1><p>That receipt id is unknown, expired, or malformed.</p>
+<p><a href="/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p></body></html>"""
+
+    r = manifest["receipt"]
+    v = manifest["verification"]
+    a = manifest.get("anchor") or {}
+    ok = v.get("verified")
+    badge = "verified" if ok else ("not verified" if r.get("signed") else "unsigned")
+    color = "#1a7f37" if ok else ("#9a6700" if r.get("signed") else "#6e7781")
+    anchor_rows = ""
+    for tx in ((a.get("base") or {}).get("tx"), (a.get("solana") or {}).get("tx")):
+        if not tx:
+            continue
+        url = (a.get("base") or {}).get("explorer_url") if str(tx).startswith("0x") else (a.get("solana") or {}).get("explorer_url")
+        if url:
+            anchor_rows += f'<li><code>{e(tx)}</code> — <a href="{e(url)}" rel="noopener">explorer</a></li>'
+        else:
+            anchor_rows += f'<li><code>{e(tx)}</code></li>'
+    if anchor_rows:
+        anchor_section = "<h2>Anchor proof</h2><ol>" + anchor_rows + "</ol>"
+    else:
+        anchor_section = '<p class="muted">No anchor proof is published for this receipt yet.</p>'
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Receipt verification — {e(exchange_id)}</title>
+<meta name="description" content="Independently verify an anchor-x402 agent-to-agent receipt. Free, no wallet, no private contents.">
+<style>body{{font:16px/1.55 system-ui;margin:0 auto;max-width:48rem;padding:2rem 1rem;color:#1f2328}}h1{{font-size:1.5rem}}table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border:1px solid #d0d7de;padding:.45rem .6rem;text-align:left;vertical-align:top}}th{{background:#f6f8fa}}code,.mono{{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;word-break:break-all}} .badge{{display:inline-block;padding:.15rem .5rem;border-radius:999px;color:#fff;background:{color};font-weight:600}} .note{{background:#fff8c5;border:1px solid #d4a72c;padding:.75rem 1rem;border-radius:6px}} .muted{{color:#59636e}} a{{color:#0969da}}</style>
+</head><body>
+<p><a href="/tasks/">All task pages</a> · <a href="https://anchor-x402.com">anchor-x402</a></p>
+<h1>Receipt verification</h1>
+<p><span class="badge">{e(badge)}</span> <span class="muted">free to verify · no wallet required</span></p>
+<table>
+<tr><th>Exchange id</th><td class="mono">{e(r.get("exchange_id"))}</td></tr>
+<tr><th>Issuer</th><td>{e(manifest["issuer"]["name"])} · key <code class="mono">{e(r.get("key_id"))}</code></td></tr>
+<tr><th>Peer</th><td class="mono">{e(r.get("peer"))}</td></tr>
+<tr><th>Skill</th><td>{e(r.get("skill"))}</td></tr>
+<tr><th>Price (USD)</th><td>{e(r.get("price_usd"))}</td></tr>
+<tr><th>Quoted / receipted</th><td>{e(r.get("quoted_at"))} / {e(r.get("receipted_at"))}</td></tr>
+<tr><th>Digest</th><td class="mono">{e(r.get("digest"))}</td></tr>
+<tr><th>Signature</th><td class="mono">{e(r.get("signature_algorithm") or "none")} · {e(r.get("signed"))}</td></tr>
+</table>
+<h2>What was checked</h2>
+<ul>
+<li>Digest recompute: <strong>{"ok" if v.get("digest_ok") else "failed"}</strong></li>
+<li>Ed25519 signature: <strong>{"ok" if v.get("signature_ok") else "failed"}</strong></li>
+<li>Issuer key status: <strong>{e(v.get("key_status"))}</strong></li>
+<li>Anchor proof published: <strong>{"yes" if v.get("anchor_present") else "no"}</strong></li>
+</ul>
+<div class="note"><strong>What this does not prove.</strong> This receipt proves anchor-x402 issued a quote for this skill, to this peer, at this price, and that the peer asserted a settlement reference. It does not by itself prove on-chain settlement; resolve the referenced settlement against the rail. It is not a payment receipt for the viewer.</div>
+{anchor_section}
+<h2>Verification instructions</h2>
+<p>Recompute SHA-256 over the canonical JSON of the receipt fields above with signature metadata removed, compare to <code>receipt.digest</code>, then verify the Ed25519 signature over the ASCII digest with the issuer key. Check the anchor on Base and Solana independently.</p>
+<p>Machine-readable: <a href="/api/r/{e(exchange_id)}">GET /api/r/{e(exchange_id)}</a></p>
+<h2>Create your own proof</h2>
+<ul>
+<li><a href="https://api.anchor-x402.com/v1/attest">Attest a decision</a> — $0.01, free re-verify</li>
+<li><a href="https://api.anchor-x402.com/v1/anchor">Anchor a hash</a> — $0.005, dual-chain</li>
+<li><a href="https://api.anchor-x402.com/v1/a2a">Agent-to-agent receipts</a> — signed, shareable</li>
+</ul>
+<p class="muted">Privacy: this page returns only the signed receipt manifest and any published anchor proof — no document contents, wallet histories, or confidential report data. Receipt records expire with their TTL.</p>
+</body></html>"""
+
+
+@app.get("/r/{exchange_id}", include_in_schema=False)
+def receipt_page(exchange_id: str, request: Request):
+    try:
+        manifest = a2a_svc.public_receipt_manifest(exchange_id)
+    except a2a_svc.A2AError:
+        manifest = None
+    if manifest is None:
+        return HTMLResponse(_receipt_page(None, exchange_id), status_code=404)
+    if request.query_params.get("format") == "json" or "application/json" in request.headers.get("accept", ""):
+        return JSONResponse(manifest)
+    return HTMLResponse(_receipt_page(manifest, exchange_id))
+
+
+@app.get("/api/r/{exchange_id}", include_in_schema=False)
+def receipt_json(exchange_id: str):
+    try:
+        manifest = a2a_svc.public_receipt_manifest(exchange_id)
+    except a2a_svc.A2AError:
+        manifest = None
+    if manifest is None:
+        return JSONResponse({"error": "not_found", "message": "No receipt for that id"}, status_code=404)
+    return JSONResponse(manifest)
+
+
 @app.get("/health", summary="Report service health and version status")
 def health():
     return {"status": "ok", "service": "anchor-x402"}

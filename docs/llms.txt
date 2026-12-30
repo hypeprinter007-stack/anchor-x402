@@ -28,6 +28,7 @@ Task-oriented pages with the exact question, endpoint, price, Python/TypeScript 
 - [Screen a wallet](/screen-wallet/) · [x402 sanctions screening](/x402-sanctions-screening/) · [Wallet risk API](/wallet-risk-api/)
 - [Track x402 spending](/track-x402-spending/) · [Signed expense report](/agent-expense-report/)
 - [Proof of existence](/proof-of-existence-api/) · [Verify agent decisions](/verify-ai-agent-decisions/) · [Decode transactions](/decode-evm-transaction/) · [Verifiable randomness](/verifiable-randomness-api/) · [Resolve names](/ens-resolution-api/)
+- [Receipts as a distribution channel](/verify-proofs/)
 - [All task pages](/tasks/)
 - [Screen an x402 merchant](/guides/screen-an-x402-merchant-before-paying/) · [Audit agent USDC spending](/guides/audit-an-agents-usdc-spending/) · [Prove a decision timestamp](/guides/prove-an-agent-decision-at-a-specific-time/) · [Verify an AI document](/guides/verify-an-ai-generated-document/) · [Reconcile Agentic Wallet expenses](/guides/reconcile-coinbase-agentic-wallet-expenses/)
 
