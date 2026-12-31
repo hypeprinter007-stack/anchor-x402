@@ -33,4 +33,19 @@ assert.equal(D.esc("<img src=x onerror=alert(1)>"), "&lt;img src=x onerror=alert
 assert.throws(() => D.normalizeSummary({ totals: { usdc: "1" } }), /groups/);
 assert.throws(() => D.summaryFromCsv("date,amount_usdc\n2026-01-01,1.00"), /timestamp/);
 assert.equal(D.buildModel(csv).totals.tx_count, 6);
+
+const empty = D.normalizeSummary({
+  wallet: "0x0000000000000000000000000000000000000000",
+  chain: "base",
+  range: { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" },
+  direction: "outbound",
+  totals: { usdc: "0.000000", tx_count: 0, unique_recipients: 0, identified_pct: 0 },
+  groups: [],
+  daily: [],
+  granularity: "day",
+});
+assert.equal(empty.totals.usdc, 0);
+assert.equal(empty.groups.length, 0);
+assert.equal(empty.daily.length, 0);
+assert.throws(() => D.summaryFromCsv("timestamp,amount_usdc\n"), /at least one data row/);
 console.log("ok dashboard real-format fixtures");

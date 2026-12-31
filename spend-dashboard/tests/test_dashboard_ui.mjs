@@ -42,6 +42,21 @@ await page.waitForFunction(() => document.body.innerText.includes("evil <img src
 const txt2 = await page.locator("body").innerText();
 if (!txt2.includes("evil <img src=x")) throw new Error("escaped label not shown");
 
-console.log("ok dashboard UI: real-format sample + CSV + escaped labels");
+const emptySummary = {
+  wallet: "0x0000000000000000000000000000000000000000",
+  chain: "base",
+  range: { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" },
+  direction: "outbound",
+  totals: { usdc: "0.000000", tx_count: 0, unique_recipients: 0, identified_pct: 0 },
+  groups: [],
+  daily: [],
+  granularity: "day",
+};
+await page.setInputFiles("#file", { name: "empty.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(emptySummary)) });
+await page.waitForFunction(() => document.body.innerText.includes("0.00"));
+const txt3 = await page.locator("body").innerText();
+if (!txt3.includes("No category rows")) throw new Error("empty summary did not show the no-rows state");
+
+console.log("ok dashboard UI: real-format sample + CSV + escaped labels + empty state");
 await browser.close();
 server.close();
