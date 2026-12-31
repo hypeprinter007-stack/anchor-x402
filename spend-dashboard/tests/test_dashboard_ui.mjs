@@ -28,6 +28,16 @@ page.on("pageerror", e => errors.push(String(e)));
 await page.goto("http://127.0.0.1:8791/", { waitUntil: "networkidle" });
 await page.click("#sample");
 await page.waitForFunction(() => document.body.innerText.includes("128.42"));
+const assertNoError = async (step) => {
+  const msg = await page.locator("#error").innerText();
+  if (msg) throw new Error(`${step}: ${msg}`);
+};
+await page.waitForLoadState("networkidle");
+await assertNoError("sample");
+if (await page.locator("#recurring tr").count() !== 2) throw new Error("sample should show 2 recurring services");
+await page.setViewportSize({ width: 360, height: 800 });
+const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+if (overflow > 0) throw new Error(`page overflows a phone screen by ${overflow}px`);
 const text = await page.locator("body").innerText();
 if (!text.includes("x402 screen fees")) throw new Error("missing group label");
 if (!text.includes("Other transfer")) throw new Error("missing Other transfer label");
@@ -40,6 +50,7 @@ const csv = "timestamp,tx_hash,recipient,service_id,service_name,category,amount
 await page.setInputFiles("#file", { name: "real.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
 await page.waitForFunction(() => document.body.innerText.includes("evil <img src=x"));
 const txt2 = await page.locator("body").innerText();
+await assertNoError("csv");
 if (!txt2.includes("evil <img src=x")) throw new Error("escaped label not shown");
 
 const emptySummary = {
@@ -55,6 +66,7 @@ const emptySummary = {
 await page.setInputFiles("#file", { name: "empty.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(emptySummary)) });
 await page.waitForFunction(() => document.body.innerText.includes("0.00"));
 const txt3 = await page.locator("body").innerText();
+await assertNoError("empty summary");
 if (!txt3.includes("No category rows")) throw new Error("empty summary did not show the no-rows state");
 
 console.log("ok dashboard UI: real-format sample + CSV + escaped labels + empty state");

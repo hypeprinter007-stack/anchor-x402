@@ -19,8 +19,6 @@
   <div class="row">
     <label class="small" for="wallet">Wallet</label>
     <input id="wallet" size="44" placeholder="0x..." readonly>
-    <label class="small" for="group">Group by</label>
-    <select id="group"><option value="service">service / merchant</option><option value="recipient">recipient address</option><option value="day">day</option></select>
     <button id="sample" class="secondary">Load sample</button>
     <label class="small">Or load a real export<input type="file" id="file" accept=".json,.csv"></label>
   </div>
@@ -32,7 +30,7 @@
   <h2>Daily spending</h2>
   <div id="daily"></div>
   <h2>Recurring services</h2>
-  <table id="recurring"><thead><tr><th>Service / merchant</th><th class="num">Occurrences</th><th class="num">Total</th></tr></thead><tbody></tbody></table>
+  <table><thead><tr><th>Service / merchant</th><th class="num">Occurrences</th><th class="num">Total</th></tr></thead><tbody id="recurring"></tbody></table>
   <p class="small muted">Recurring is inferred from loaded transaction rows (same label more than once). Labels are estimates; verify a disputed charge against the underlying transfer.</p>
 
   <h2>Export accounting records</h2>
@@ -93,7 +91,7 @@
     }).join("")}<line x1="0" y1="160" x2="800" y2="160" stroke="#d0d7de"/></svg><p class="small muted">Total across days: ${days.reduce((s, d) => s + Number(d.usdc || 0), 0).toFixed(2)} USDC</p>` : `<p class="muted">No daily series in this summary.</p>`;
 
     const rec = D.recurring(model.transactions || []);
-    $("recurring tbody").innerHTML = rec.length ? rec.map(r => `<tr><td>${D.esc(r.label)}</td><td class="num">${r.count}</td><td class="num">${r.total_usdc.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="3" class="muted">Load a transaction CSV (or a summary with transactions) to detect recurring services.</td></tr>`;
+    $("recurring").innerHTML = rec.length ? rec.map(r => `<tr><td>${D.esc(r.label)}</td><td class="num">${r.count}</td><td class="num">${r.total_usdc.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="3" class="muted">Load a transaction CSV (or a summary with transactions) to detect recurring services.</td></tr>`;
 
     $("wallet").value = model.wallet || "";
   }
@@ -132,7 +130,7 @@
       setBanner("<strong>Sample dashboard.</strong> Synthetic data, not a live wallet. The CSV is an excerpt; recurring detection uses those rows.");
       render();
     } catch (e) {
-      setError("Could not load sample: " + e.message + ". Serve this directory over HTTP (e.g. python3 -m http.server) because file:// blocks fetch.");
+      setError("Could not load sample: " + e.message + (location.protocol === "file:" ? ". Serve this directory over HTTP (e.g. python3 -m http.server) because file:// blocks fetch." : ""));
     }
   }
 

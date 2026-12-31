@@ -12,7 +12,7 @@ h1{font-size:1.65rem;margin:.25rem 0 .5rem}h2{font-size:1.15rem;margin:2rem 0 .7
 table{width:100%;border-collapse:collapse;margin:.75rem 0}th,td{border-bottom:1px solid var(--line);padding:.5rem .4rem;text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600;font-size:.9rem}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .bar{height:10px;background:#eaeef2;border-radius:999px;overflow:hidden;margin-top:.35rem}.bar>span{display:block;height:100%;background:var(--accent)}
-button,input,select{font:inherit;padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px;background:#fff}
+button,input{font:inherit;max-width:100%;padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px;background:#fff}
 button{cursor:pointer;background:var(--accent);border-color:var(--accent);color:#fff}
 button.secondary{background:#fff;color:var(--ink)}
 .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0}
