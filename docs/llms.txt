@@ -130,6 +130,14 @@ Note for `2026-07-28`: there is no `initialize` and no session. Every request ca
 
 Server card: [`/.well-known/mcp/server-card.json`](https://api.anchor-x402.com/.well-known/mcp/server-card.json) (official `server.json` shape, with the endpoint under `remotes[]`).
 
+#### Use it in Grok
+
+1. Open grok.com/connectors, click **New Connector**, then **Custom**.
+2. Enter `https://api.anchor-x402.com/mcp`. No login or API key is needed.
+3. Free test: ask Grok to call `screen_wallet` on any `0x` address. It returns the price and payment options, not a verdict, and nothing is charged.
+
+To get the result, the call has to be paid. Connecting the server does not give Grok a wallet, so paid calls also need a wallet or client that can sign x402 payments.
+
 ### 2. MCP over stdio — `anchor-x402-mcp` on npm
 
 [anchor-x402-mcp on npm](https://www.npmjs.com/package/anchor-x402-mcp) — 14 tools. Works with Claude Desktop, Claude Code, Codex CLI (OpenAI), ChatGPT Desktop, Cursor, OpenAI Agents SDK, and any MCP-compatible client.

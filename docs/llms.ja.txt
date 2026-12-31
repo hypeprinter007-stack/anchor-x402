@@ -106,6 +106,14 @@ curl -s https://api.anchor-x402.com/mcp \
 
 `2026-07-28`での注意点：`initialize`もセッションも存在しません。各リクエストが自身の`protocolVersion`と`clientCapabilities`を`params._meta`で送り、`MCP-Protocol-Version`ヘッダーはその値と一致する必要があります。`Mcp-Method`（`tools/call`では加えて`Mcp-Name`）もボディと一致していなければ400を返します。`initialize`を送る旧クライアントにはハンドシェイク世代で応答するため、設定変更は不要です。
 
+#### Grokで使う
+
+1. grok.com/connectors を開き、**New Connector** → **Custom** を選択します。
+2. `https://api.anchor-x402.com/mcp` を入力します。ログインもAPIキーも不要です。
+3. 無料テスト：任意の`0x`アドレスに対して`screen_wallet`を呼び出すようGrokに依頼します。判定結果ではなく価格と決済オプションが返り、課金は発生しません。
+
+結果を得るには支払いが必要です。サーバーを接続してもGrokにウォレットは付与されないため、有料コールには別途、x402決済に署名できるウォレットまたはクライアントが必要です。
+
 ### 2. MCP over stdio — `anchor-x402-mcp`（npm）
 
 [anchor-x402-mcp（npm）](https://www.npmjs.com/package/anchor-x402-mcp) — 14ツール。Claude Desktop、Claude Code、Codex CLI（OpenAI）、ChatGPT Desktop、Cursor、OpenAI Agents SDK、その他MCP互換クライアントから利用可能。
