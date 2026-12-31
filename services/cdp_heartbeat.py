@@ -2,8 +2,9 @@
 organic outside-buyer traffic, keeping them inside CDP's 30-day active window
 (2x margin). Two product surfaces:
 
-  anchor-x402: 9 routes not covered by InvestigatorPulse or the worker
-    (attest, decode/tx, parse/datetime, roll, roast, oracle, tldr, aura, grade).
+  anchor-x402: 11 routes not covered by InvestigatorPulse or the worker
+    (attest, decode/tx, parse/datetime, roll, roast, oracle, tldr, aura, grade,
+    ledger/summary, ledger/report).
   signalfuse:  all 10 paid routes — no internal cron currently pays for any.
 
 Mirrors the x402 client pattern from risk-investigator/poller/pulse.py.
@@ -38,6 +39,13 @@ _HB = "discovery-heartbeat"
 # Permanent, immutable Base mainnet tx — decode/tx must reach a 200 to settle.
 _REAL_BASE_TX = "0x9e1fd68b563cd36fbb42aa993f31762aaa7cfb876c579ccb40d36d16e178902b"
 
+# Ledger probes scan one fixed past day of the heartbeat wallet's own payments:
+# small, immutable, and cheap. ledger/report ($0.35) refunds itself if the job fails.
+_LEDGER_BODY = {
+    "wallet": "0x7818cB9cEad1E13E64A259F0867089dB75E374c5",
+    "from": "2026-12-01", "to": "2026-12-02",
+}
+
 # NOTE: /v1/attest is NOT listed here — it needs a valid eip191 signature over
 # the live wallet, so its probe is built in `handler` via `_attest_probe`.
 ANCHOR_PROBES: list[tuple[str, str, dict[str, Any] | None]] = [
@@ -52,6 +60,8 @@ ANCHOR_PROBES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("POST", "/v1/tldr", {"text": _HB}),
     ("POST", "/v1/aura", {"target": _HB}),
     ("POST", "/v1/grade", {"target": _HB}),
+    ("POST", "/v1/ledger/summary", _LEDGER_BODY),
+    ("POST", "/v1/ledger/report", _LEDGER_BODY),
 ]
 
 SIGNALFUSE_PROBES: list[tuple[str, str, dict[str, Any] | None]] = [

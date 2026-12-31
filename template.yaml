@@ -343,10 +343,10 @@ Resources:
                 - dynamodb:GetItem
               Resource: !GetAtt A2AStateTable.Arn
 
-  # Daily heartbeat that pays for the 8 endpoints with no other organic
-  # outside-buyer traffic (attest, parse/datetime, roll, roast, oracle, tldr,
-  # aura, grade). The InvestigatorPulse cron covers /v1/investigate and the
-  # investigator worker pays for 7 more during each job; these 8 would
+  # Every-14-days heartbeat that pays for the 11 endpoints with no other organic
+  # outside-buyer traffic (attest, decode/tx, parse/datetime, roll, roast, oracle,
+  # tldr, aura, grade, ledger/summary, ledger/report). The InvestigatorPulse cron covers /v1/investigate and the
+  # investigator worker pays for 7 more during each job; these would
   # otherwise decay against CDP discovery's 30-day TTL. Reuses the pulse
   # wallet via the shared `risk-investigator/acp-pulse-client` secret.
   CdpHeartbeatFunction:
