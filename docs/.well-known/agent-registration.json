@@ -140,7 +140,7 @@
     }
   },
   "mcp": {
-    "cardUrl": "https://anchor-x402.com/.well-known/mcp/server-card.json",
+    "cardUrl": "https://api.anchor-x402.com/.well-known/mcp/server-card.json",
     "card": {
       "version": "1.0",
       "protocolVersion": "2026-07-28",

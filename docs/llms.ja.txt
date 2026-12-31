@@ -13,7 +13,7 @@ anchor-x402は、AWS Lambda + FastAPI上で動作する18種のステートレ�
 - [OpenAPI仕様](https://api.anchor-x402.com/openapi.json) — 18サービス全ての完全スキーマ
 - [x402ディスカバリー](https://anchor-x402.com/.well-known/x402.json) — 価格・スキーマ・決済ネットワークを含むサービスカタログ
 - [MCPエンドポイント](https://api.anchor-x402.com/mcp) — Streamable HTTP。18サービス全てをMCPツールとして公開。インストール不要、秘密鍵の預け入れ不要
-- [MCPサーバーカード](https://anchor-x402.com/.well-known/mcp/server-card.json) — 公式`server.json`形式。エンドポイントは`remotes[]`に記載
+- [MCPサーバーカード](https://api.anchor-x402.com/.well-known/mcp/server-card.json) — 公式`server.json`形式。エンドポイントは`remotes[]`に記載
 - [A2A AgentCard](https://anchor-x402.com/.well-known/agent-card.json) — Google A2Aプロトコルのマニフェスト（署名付き。api.anchor-x402.comでも同一のカードを配信）
 - [A2A窓口](https://api.anchor-x402.com/v1/a2a) — エージェント間通信用の署名付きJSON-RPC。無料。下記「エージェント間通信」を参照
 - [Base AI Agentプラグイン仕様](https://anchor-x402.com/plugins/base-mcp.md) — Base MCPの`initiate_x402_request`フロー向けケーパビリティカタログ

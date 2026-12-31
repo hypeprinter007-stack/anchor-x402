@@ -1509,7 +1509,7 @@ def _agentcash_openapi():
         ("/v1/a2a", "Agent-to-agent JSON-RPC 2.0 (signed, free)",
          "https://anchor-x402.com/.well-known/agent-card.json"),
         ("/mcp", "MCP Streamable HTTP endpoint (free to list; tools/call pays per call via x402)",
-         "https://anchor-x402.com/.well-known/mcp/server-card.json"),
+         "https://api.anchor-x402.com/.well-known/mcp/server-card.json"),
     ):
         paths.setdefault(path, {}).setdefault("post", {
             "summary": summary,
@@ -4338,7 +4338,7 @@ def _oauth_not_used() -> JSONResponse:
         "authentication": {"type": "x402", "header": "PAYMENT-SIGNATURE",
                            "free_methods": ["server/discover", "initialize", "tools/list"]},
         "mcp_endpoint": f"{_PUBLIC_BASE}/mcp",
-        "server_card": "https://anchor-x402.com/.well-known/mcp/server-card.json",
+        "server_card": "https://api.anchor-x402.com/.well-known/mcp/server-card.json",
     })
 
 
