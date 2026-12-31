@@ -261,7 +261,8 @@ def build() -> dict:
                 "status_page": "https://anchor-x402.betteruptime.com",
                 "llms_txt": f"{SITE}/llms.txt",
             },
-            # Top level describes the ONE key currently accepted. Superseded keys
+            # Top level describes the most recent key; none is accepted right now
+            # (it expired 2026-11-19 with the consent tied to it). Superseded keys
             # are listed below it rather than deleted, so a peer holding an old
             # signature can still see what the key was and that it no longer
             # counts. A verifier should read status here and nowhere else.
@@ -271,7 +272,8 @@ def build() -> dict:
                 "public_key_der_base64": "MCowBQYDK2VwAyEA0PatLTb58f+WIf5g74MQkA3MnZq4xmUb6T0Xa0hyoTQ=",
                 "sha256_fingerprint_of_der":
                     "c84051f3b34ee6317e7b044411e0c32964b27d28bac16b13ef63de0a7705d107",
-                "status": "active",
+                "status": "retired",
+                "retired_at": "2026-12-31",
                 # Deliberately short-lived. A relationship-scoped key that outlives
                 # the reason it existed is a claim nobody is checking; renewing is
                 # cheaper than explaining.
@@ -289,7 +291,7 @@ def build() -> dict:
                 # lapse visible, and the field is absent here rather than stale so
                 # nothing claims a consent that does not exist.
                 "capability_exchange": False,
-                "federation_consent": True,
+                "federation_consent": False,
                 "scope": ("Identity only: key-control proof for the Agoragentic "
                           "relationship. Dedicated key, never the treasury EOA."),
                 # Published rather than merely asserted in correspondence, so the

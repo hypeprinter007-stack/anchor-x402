@@ -547,12 +547,13 @@
       "algorithm": "ed25519",
       "public_key_der_base64": "MCowBQYDK2VwAyEA0PatLTb58f+WIf5g74MQkA3MnZq4xmUb6T0Xa0hyoTQ=",
       "sha256_fingerprint_of_der": "c84051f3b34ee6317e7b044411e0c32964b27d28bac16b13ef63de0a7705d107",
-      "status": "active",
+      "status": "retired",
+      "retired_at": "2026-12-31",
       "not_before": "2026-08-21T14:13:06Z",
       "not_after": "2026-11-19T00:00:00Z",
       "custody": "aws-secrets-manager",
       "capability_exchange": false,
-      "federation_consent": true,
+      "federation_consent": false,
       "scope": "Identity only: key-control proof for the Agoragentic relationship. Dedicated key, never the treasury EOA.",
       "grants": {
         "payment": false,
@@ -586,7 +587,7 @@
   "signatures": [
     {
       "protected": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImRpZDp3ZWI6YW5jaG9yLXg0MDIuY29tI2FuY2hvci1jYXJkLTIwMjYtMDEiLCJ0eXAiOiJKT1NFIn0",
-      "signature": "bQ_ymtfoO8cCaziCQ6iWaPxJOso3_pVWyXzK1N1nxNZ42HNDHVDsbMGoSD-gHMu4UUu85i8TYt1T56twwthOiw"
+      "signature": "KUdVX73hvRzmdx-qoxJOJCaBgWhul2R-NE3fQP9-cnvseyHUbxwW1ZZfWHLVc0lEFnfbkpeFpLC8R4xTE1tdng"
     }
   ]
 }

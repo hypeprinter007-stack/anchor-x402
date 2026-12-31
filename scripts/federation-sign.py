@@ -26,15 +26,15 @@ def canonical(obj) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-# key_id -> Secrets Manager id. anchor-pilot-2026-01 signed the July Tier-3
-# pilot and is published `retired`; it stays here only so an old challenge can
-# be reproduced, never to sign a new one. Default is the current active key.
+# key_id -> Secrets Manager id. Both keys are published `retired`; they stay here
+# only so an old challenge can be reproduced, never to sign a new one. No key is
+# active: publish a new one in the agent card, then add it here.
 KEYS = {
     "anchor-fed-2026-08": "anchor-x402/federation-2026-08-ed25519",
     "anchor-pilot-2026-01": "anchor-x402/federation-pilot-ed25519",
 }
-ACTIVE_KEY_ID = "anchor-fed-2026-08"
-RETIRED = {"anchor-pilot-2026-01"}
+ACTIVE_KEY_ID = None
+RETIRED = {"anchor-fed-2026-08", "anchor-pilot-2026-01"}
 
 
 def main() -> None:
@@ -47,6 +47,8 @@ def main() -> None:
     for flag in flags:
         if flag.startswith("--key-id="):
             key_id = flag.split("=", 1)[1]
+    if key_id is None:
+        sys.exit("no federation key is active; publish a new one in the agent card first")
     if key_id not in KEYS:
         sys.exit(f"unknown key_id {key_id!r}; known: {', '.join(KEYS)}")
     if key_id in RETIRED and "--allow-retired" not in flags:

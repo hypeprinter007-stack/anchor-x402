@@ -87,6 +87,9 @@ def build() -> tuple[dict, str]:
 
 
 def main() -> None:
+    # KEY_ID is published `retired` (2026-12-31). Point KEY_ID and SECRET_ID at a
+    # newly published key and drop this line to use the relay again.
+    sys.exit(f"{KEY_ID} is retired; no federation key is active")
     body, message = build()
     print("canonical message signed (key %s):" % KEY_ID, file=sys.stderr)
     print(message, file=sys.stderr)
